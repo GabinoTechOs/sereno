@@ -15,6 +15,7 @@ mod muestreo;
 mod saber;
 mod servicios;
 mod sistema;
+mod tienda;
 mod traidos;
 mod ui;
 mod volcar;
@@ -28,8 +29,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(|a| a.as_str()).collect::<Vec<_>>()[..] {
         // La copia que se abre con permiso para hacer una sola cosa y cerrarse.
-        ["--permiso", ..] => std::process::exit(acciones::atender(&args[1..]) as i32),
+        ["--permiso", ..] if !tienda::es() => std::process::exit(acciones::atender(&args[1..]) as i32),
         ["--atajo"] => atajo::escuchar(None),
+        [] if tienda::al_encender() => atajo::escuchar(None),
         // Estas tres las usa el instalador.
         ["--cerrar", ruta] => atajo::cerrar(ruta),
         ["--quitar-atajo"] => _ = atajo::quitar_el_mio(),

@@ -520,4 +520,7 @@ pub const TEXTOS: &[(&str, &str)] = &[
     ("{} ya no está.", "{} 已移除。"),
     ("Ese programa ya no está.", "该程序已不存在。"),
     ("Quitado, pero no se pudo apuntar: {}", "已移除，但无法记录：{}"),
+    ("{} programas se abren solos. Para encender o apagar alguno, abre la lista de Windows.", "{} 个程序会自动打开。要启用或禁用某个程序，请打开 Windows 的列表。"),
+    ("Abrir la lista de Windows", "打开 Windows 的列表"),
+    ("Lo desactivaste en Windows. Actívalo en Configuración > Aplicaciones > Inicio.", "你已在 Windows 中将其禁用。请在“设置”>“应用”>“启动”中启用。"),
 ];

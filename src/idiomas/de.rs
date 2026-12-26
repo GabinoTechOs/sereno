@@ -520,4 +520,7 @@ pub const TEXTOS: &[(&str, &str)] = &[
     ("{} ya no está.", "{} ist weg."),
     ("Ese programa ya no está.", "Dieses Programm ist nicht mehr da."),
     ("Quitado, pero no se pudo apuntar: {}", "Entfernt, konnte aber nicht notiert werden: {}"),
+    ("{} programas se abren solos. Para encender o apagar alguno, abre la lista de Windows.", "{} Programme öffnen sich von selbst. Um eines ein- oder auszuschalten, öffne die Liste von Windows."),
+    ("Abrir la lista de Windows", "Liste von Windows öffnen"),
+    ("Lo desactivaste en Windows. Actívalo en Configuración > Aplicaciones > Inicio.", "Du hast es in Windows ausgeschaltet. Schalte es unter Einstellungen > Apps > Autostart ein."),
 ];

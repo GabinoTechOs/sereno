@@ -520,4 +520,7 @@ pub const TEXTOS: &[(&str, &str)] = &[
     ("{} ya no está.", "{} अब नहीं है।"),
     ("Ese programa ya no está.", "वह प्रोग्राम अब नहीं है।"),
     ("Quitado, pero no se pudo apuntar: {}", "हटा दिया, पर दर्ज नहीं हो सका: {}"),
+    ("{} programas se abren solos. Para encender o apagar alguno, abre la lista de Windows.", "{} प्रोग्राम अपने आप खुलते हैं। किसी को चालू या बंद करने के लिए Windows की सूची खोलें।"),
+    ("Abrir la lista de Windows", "Windows की सूची खोलें"),
+    ("Lo desactivaste en Windows. Actívalo en Configuración > Aplicaciones > Inicio.", "आपने इसे Windows में बंद किया था। इसे सेटिंग्स > ऐप्स > स्टार्टअप में चालू करें।"),
 ];

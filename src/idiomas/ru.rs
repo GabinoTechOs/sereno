@@ -520,4 +520,7 @@ pub const TEXTOS: &[(&str, &str)] = &[
     ("{} ya no está.", "{}: программы больше нет."),
     ("Ese programa ya no está.", "Этой программы уже нет."),
     ("Quitado, pero no se pudo apuntar: {}", "Удалено, но записать не удалось: {}"),
+    ("{} programas se abren solos. Para encender o apagar alguno, abre la lista de Windows.", "Программ, которые открываются сами: {}. Чтобы включить или выключить какую-либо, откройте список Windows."),
+    ("Abrir la lista de Windows", "Открыть список Windows"),
+    ("Lo desactivaste en Windows. Actívalo en Configuración > Aplicaciones > Inicio.", "Вы отключили это в Windows. Включите в разделе «Параметры» > «Приложения» > «Автозагрузка»."),
 ];

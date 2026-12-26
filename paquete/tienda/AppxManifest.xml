@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tienda.ps1 rellena lo que va entre llaves. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="{NOMBRE}" Publisher="{EDITOR}" Version="{VERSION}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>{TITULO}</DisplayName>
+    <PublisherDisplayName>{EDITOR_VISIBLE}</PublisherDisplayName>
+    <Logo>Assets\LogoTienda.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="es-ES" />
+    <Resource Language="en-US" />
+    <Resource Language="zh-CN" />
+    <Resource Language="hi-IN" />
+    <Resource Language="fr-FR" />
+    <Resource Language="bn-BD" />
+    <Resource Language="pt-BR" />
+    <Resource Language="ru-RU" />
+    <Resource Language="id-ID" />
+    <Resource Language="de-DE" />
+  </Resources>
+  <Applications>
+    <Application Id="Sereno" Executable="Sereno.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="{TITULO}" Description="Administrador de tareas que explica qué hace cada programa y qué frena el PC" BackgroundColor="transparent" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
+      <Extensions>
+        <!-- Apagado hasta que se marque «Que Ctrl + Mayús + Esc abra este programa». El identificador es el de src/tienda.rs. -->
+        <desktop:Extension Category="windows.startupTask" Executable="Sereno.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="Sereno" Enabled="false" DisplayName="Sereno (Ctrl + Mayús + Esc)" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

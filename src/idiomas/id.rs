@@ -520,4 +520,7 @@ pub const TEXTOS: &[(&str, &str)] = &[
     ("{} ya no está.", "{} sudah tidak ada."),
     ("Ese programa ya no está.", "Program itu sudah tidak ada."),
     ("Quitado, pero no se pudo apuntar: {}", "Dihapus, tetapi tidak dapat dicatat: {}"),
+    ("{} programas se abren solos. Para encender o apagar alguno, abre la lista de Windows.", "{} program terbuka sendiri. Untuk menyalakan atau mematikan salah satunya, buka daftar Windows."),
+    ("Abrir la lista de Windows", "Buka daftar Windows"),
+    ("Lo desactivaste en Windows. Actívalo en Configuración > Aplicaciones > Inicio.", "Anda mematikannya di Windows. Nyalakan di Pengaturan > Aplikasi > Startup."),
 ];

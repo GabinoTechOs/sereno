@@ -111,7 +111,7 @@ impl Orden {
     }
 
     fn puede_pedir_permiso(&self) -> bool {
-        matches!(self, Orden::Mejora { .. } | Orden::Mejoras(_) | Orden::DeshacerMejoras) || self.con_permiso().is_some()
+        !crate::tienda::es() && (matches!(self, Orden::Mejora { .. } | Orden::Mejoras(_) | Orden::DeshacerMejoras) || self.con_permiso().is_some())
     }
 
     fn hacer_con_permiso(&self) -> Result<(), Fallo> {
@@ -184,7 +184,7 @@ impl App {
         let ctx = cc.egui_ctx.clone();
         let m = Muestreo::arrancar(aj.ritmo, move || ctx.request_repaint());
         let (tx, rx) = channel();
-        let mut a = App { m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 } };
+        let mut a = App { m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 } };
         a.pedir_listas(&cc.egui_ctx);
         a
     }
@@ -342,7 +342,7 @@ impl App {
         }
         ui.add_space(6.0);
         ui.spacing_mut().item_spacing.y = 2.0;
-        for (p, i, nombre) in PAGINAS {
+        for (p, i, nombre) in PAGINAS.into_iter().filter(|p| p.0 != Pagina::Mejoras || !crate::tienda::es()) {
             let nombre = tr(nombre);
             if p == Pagina::Ajustes {
                 ui.add_space((ui.available_height() - 38.0).max(0.0));

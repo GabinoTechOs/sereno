@@ -41,7 +41,18 @@ impl App {
     pub fn al_encender(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
         let v = self.l.entradas.clone().unwrap_or_default();
-        titulo(ui, tr("Al encender el PC"), &trf("{} programas se abren solos. Apaga los que no uses: no se borra nada y puedes volver a encenderlos.", &[&v.iter().filter(|e| e.activa).count()]));
+        let (cuantos, tienda) = (v.iter().filter(|e| e.activa).count(), crate::tienda::es());
+        if tienda {
+            titulo(ui, tr("Al encender el PC"), &trf("{} programas se abren solos. Para encender o apagar alguno, abre la lista de Windows.", &[&cuantos]));
+            if ui.button(tr("Abrir la lista de Windows")).clicked()
+                && let Err(f) = acciones::ejecutar("ms-settings:startupapps", "", "open")
+            {
+                self.avisar(f.to_string(), true, None);
+            }
+            ui.add_space(4.0);
+        } else {
+            titulo(ui, tr("Al encender el PC"), &trf("{} programas se abren solos. Apaga los que no uses: no se borra nada y puedes volver a encenderlos.", &[&cuantos]));
+        }
         let mut v: Vec<(String, Entrada)> = v
             .into_iter()
             .map(|e| {
@@ -62,8 +73,8 @@ impl App {
                     let abajo = if falta { tr("El programa ya no está: puedes apagarlo sin miedo.").into() } else { format!("{}{}", e.orden, if e.sitio.pide_permiso() { tr(" · para todos los usuarios") } else { "" }) };
                     escribir(ui, pos2(r.left() + 40.0, r.top() + 34.0), Align2::LEFT_CENTER, &abajo, FontId::proportional(12.5), k.tenue, r.width() - 130.0);
                     let z = Rect::from_center_size(pos2(r.right() - 24.0, r.center().y), vec2(40.0, 22.0));
-                    let s = interruptor(&mut ui.new_child(UiBuilder::new().max_rect(z).id_salt((e.sitio.clave(), &e.id))), e.activa, !e.fija, &nombre);
-                    let s = if e.fija { s.on_hover_text(tr("Lo ha fijado quien administra este equipo")) } else if e.sitio.pide_permiso() { s.on_hover_text(tr("Windows pedirá permiso de administrador")) } else { s };
+                    let s = interruptor(&mut ui.new_child(UiBuilder::new().max_rect(z).id_salt((e.sitio.clave(), &e.id))), e.activa, !e.fija && !tienda, &nombre);
+                    let s = if e.fija { s.on_hover_text(tr("Lo ha fijado quien administra este equipo")) } else if !tienda && e.sitio.pide_permiso() { s.on_hover_text(tr("Windows pedirá permiso de administrador")) } else { s };
                     if s.clicked() {
                         self.mandar(ui.ctx(), Orden::Inicio { nombre: nombre.clone(), sitio: e.sitio, id: e.id.clone(), si: !e.activa });
                     }
@@ -238,7 +249,11 @@ impl App {
                 ui.add_space(4.0);
                 let vital = intocable(&s.id);
                 let orden = |que| Orden::Servicio { nombre: s.nombre.clone(), id: s.id.clone(), que };
+                // La de la Tienda solo los enseña: cambiarlos pide permiso de administrador.
                 ui.horizontal(|ui| {
+                    if crate::tienda::es() {
+                        return;
+                    }
                     if s.estado == 1 {
                         if ui.add_enabled(d.arranque != tr("Desactivado"), Button::new(tr("Iniciar"))).on_disabled_hover_text(tr("Está desactivado en Windows.")).clicked() {
                             self.mandar(ui.ctx(), orden("iniciar"));
@@ -253,7 +268,7 @@ impl App {
                         }
                     }
                 });
-                if vital {
+                if vital && !crate::tienda::es() {
                     ui.add(Label::new(RichText::new(tr("Windows lo necesita para funcionar o para protegerte. Por eso no se ofrece pararlo.")).small().color(k.tenue)).wrap());
                 }
                 ui.separator();

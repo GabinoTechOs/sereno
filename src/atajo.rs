@@ -17,7 +17,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::sistema::equipo::registro_texto;
 use crate::sistema::nt::ancha;
-use crate::{NOMBRE, TITULO};
+use crate::{NOMBRE, TITULO, tienda};
 
 const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const CLASE: &str = "AdminTareas.Atajo";
@@ -32,6 +32,9 @@ fn escuchando() -> HWND {
 }
 
 pub fn puesto() -> bool {
+    if tienda::es() {
+        return tienda::puesto();
+    }
     registro_texto(HKEY_CURRENT_USER, RUN, NOMBRE).is_some_and(|t| t.ends_with("--atajo"))
 }
 
@@ -41,10 +44,14 @@ pub fn funciona() -> bool {
 }
 
 pub fn poner() -> Result<(), String> {
-    let v = ancha(&linea());
-    let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) };
-    if r != 0 {
-        return Err(tr("Windows no ha dejado guardarlo.").into());
+    if tienda::es() {
+        tienda::poner(true)?;
+    } else {
+        let v = ancha(&linea());
+        let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) };
+        if r != 0 {
+            return Err(tr("Windows no ha dejado guardarlo.").into());
+        }
     }
     if escuchando().is_null() {
         std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("--atajo").spawn().map_err(|e| e.to_string())?;
@@ -53,12 +60,19 @@ pub fn poner() -> Result<(), String> {
 }
 
 pub fn quitar() -> Result<(), String> {
-    let r = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr()) };
+    let r = if tienda::es() {
+        tienda::poner(false)
+    } else {
+        match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr()) } {
+            0 | ERROR_FILE_NOT_FOUND => Ok(()),
+            _ => Err(tr("Windows no ha dejado quitarlo.").into()),
+        }
+    };
     let v = escuchando();
     if !v.is_null() {
         unsafe { PostMessageW(v, WM_CLOSE, 0, 0) };
     }
-    if r == 0 || r == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(tr("Windows no ha dejado quitarlo.").into()) }
+    r
 }
 
 /// Al desinstalar: si la combinación abre otra copia, no se toca.

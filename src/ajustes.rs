@@ -31,6 +31,9 @@ impl Default for Ajustes {
 
 /// Junto al programa; si ahí no se puede escribir, en la carpeta de datos del usuario.
 pub fn carpeta() -> PathBuf {
+    if let Some(c) = crate::tienda::carpeta() {
+        return c;
+    }
     let junto = std::env::current_exe().unwrap_or_default().with_file_name("datos");
     if std::fs::create_dir_all(&junto).is_ok() && std::fs::write(junto.join("prueba"), "").is_ok() {
         let _ = std::fs::remove_file(junto.join("prueba"));
