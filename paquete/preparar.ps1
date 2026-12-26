@@ -10,8 +10,14 @@ Copy-Item "$raiz\LICENSE", "$raiz\PRIVACIDAD.md", "$PSScriptRoot\LEEME.txt", "$P
 Copy-Item "$raiz\target\release\admintareas.exe" "$carpeta\Sereno.exe"
 $zip = Join-Path $salida "Sereno-$version-windows-x64.zip"
 Compress-Archive $carpeta $zip
+# El instalador necesita Inno Setup 6. GitHub lo trae; sin él, aquí sale solo el ZIP.
+$iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+if (Test-Path $iscc) {
+    & $iscc /Qp "/DVersion=$version" "/DOrigen=$carpeta" "/O$salida" "$PSScriptRoot\instalador.iss"
+    if ($LASTEXITCODE) { throw "ISCC: $LASTEXITCODE" }
+} elseif ($env:CI) { throw 'Falta Inno Setup' }
 Remove-Item $carpeta -Recurse -Force
-$huella = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText("$salida\SHA256SUMS.txt", "$huella  $(Split-Path $zip -Leaf)`n")
+$huellas = Get-ChildItem $salida -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+[IO.File]::WriteAllText("$salida\SHA256SUMS.txt", ($huellas -join "`n") + "`n")
 Copy-Item "$PSScriptRoot\NOTAS.md" $salida
-"$huella  $zip"
+$huellas

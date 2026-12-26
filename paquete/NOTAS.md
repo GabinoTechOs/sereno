@@ -1,4 +1,6 @@
-Primera versión de prueba. Para Windows 11 (x64).
+Versión de prueba. Para Windows 11 (x64).
+
+Nuevo: instalador. Se instala solo para tu usuario, sin administrador, y al desinstalarlo puede dejar Windows como estaba. El ZIP sigue para quien no quiera instalar nada.
 
 - Programas agrupados, con procesador, memoria, disco, red y gráfica, y una explicación de cada uno.
 - Dice qué frena el PC y qué pasó en la última hora.

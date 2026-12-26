@@ -61,6 +61,36 @@ pub fn quitar() -> Result<(), String> {
     if r == 0 || r == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(tr("Windows no ha dejado quitarlo.").into()) }
 }
 
+/// Al desinstalar: si la combinación abre otra copia, no se toca.
+pub fn quitar_el_mio() -> Result<(), String> {
+    if registro_texto(HKEY_CURRENT_USER, RUN, NOMBRE).is_some_and(|t| t.eq_ignore_ascii_case(&linea())) { quitar() } else { Ok(()) }
+}
+
+/// Pide que se cierren la ventana y el que escucha de la copia que hay en `ruta`, y espera a que lo hagan.
+pub fn cerrar(ruta: &str) {
+    let ruta = ruta.to_lowercase();
+    let rutas = crate::sistema::nt::Rutas::nuevas();
+    let suyas = || {
+        let ventana = unsafe { FindWindowW(ancha("Window Class").as_ptr(), ancha(TITULO).as_ptr()) };
+        let de_ahi = |v: &HWND| {
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(*v, &mut pid) };
+            pid != 0 && rutas.de(pid).is_some_and(|r| r.to_lowercase() == ruta)
+        };
+        [escuchando(), ventana].into_iter().filter(|v| !v.is_null()).filter(de_ahi).collect::<Vec<_>>()
+    };
+    for _ in 0..50 {
+        let v = suyas();
+        if v.is_empty() {
+            break;
+        }
+        v.into_iter().for_each(|v| _ = unsafe { PostMessageW(v, WM_CLOSE, 0, 0) });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    // Entre cerrar la ventana y soltar el archivo pasa un momento.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+}
+
 /// Qué hacer con cada tecla: dejarla pasar, quedársela, o quedársela y abrir.
 #[derive(Debug, PartialEq)]
 enum Tecla {

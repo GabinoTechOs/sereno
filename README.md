@@ -2,7 +2,7 @@
 
 Un administrador de tareas para Windows 11 que se entiende. Te dice qué frena el PC, qué es cada cosa y si puedes cerrarla.
 
-Gratis, en diez idiomas, sin cuenta, sin instalar nada y sin conectarse a internet.
+Gratis, en diez idiomas, sin cuenta, sin permisos de administrador y sin conectarse a internet.
 
 *[English below](#english)*
 
@@ -14,8 +14,8 @@ Gratis, en diez idiomas, sin cuenta, sin instalar nada y sin conectarse a intern
 
 **[Descargar Sereno para Windows 11 (x64)](https://github.com/GabinoTechOs/sereno/releases)**
 
-1. Descomprime el ZIP en una carpeta fija, por ejemplo `C:\Sereno`.
-2. Abre `Sereno.exe`.
+- **Con instalador:** abre `Sereno-…-instalador.exe`. Se instala solo para ti y aparece en Inicio.
+- **Sin instalar nada:** descomprime el ZIP en una carpeta fija, por ejemplo `C:\Sereno`, y abre `Sereno.exe`.
 
 No está firmado, así que Windows puede avisar de que el editor es desconocido. En la página de descarga está el SHA-256 para comprobar el archivo.
 
@@ -65,7 +65,9 @@ No se conecta a internet ni guarda lo que haces. Más en [PRIVACIDAD.md](PRIVACI
 
 ## Quitarlo
 
-En **Ajustes**, pulsa **Dejarlo todo como estaba**; en **Mejoras**, lo mismo si encendiste alguna. Después borra la carpeta.
+Con instalador: desinstálalo desde la Configuración de Windows. Quita lo de Ctrl + Mayús + Esc y, si encendiste mejoras, te pregunta si deja Windows como estaba.
+
+Con el ZIP: en **Ajustes**, pulsa **Dejarlo todo como estaba**; en **Mejoras**, lo mismo si encendiste alguna. Después borra la carpeta.
 
 ## Compilar
 

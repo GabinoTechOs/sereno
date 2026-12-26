@@ -692,6 +692,35 @@ mod pruebas {
         unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, ancha(R).as_ptr()) };
     }
 
+    /// Enciende y apaga cada mejora de verdad. Solo en un equipo de usar y tirar: lo pide GitHub con permiso de administrador.
+    #[test]
+    #[ignore]
+    fn de_ida_y_vuelta() {
+        assert!(std::env::var("GITHUB_ACTIONS").is_ok(), "cambia Windows de verdad");
+        let f = std::env::temp_dir().join("mejoras-ida-y-vuelta.json");
+        let _ = std::fs::remove_file(&f);
+        let mut mal = vec![];
+        for m in MEJORAS {
+            let leer = || m.valores.iter().map(|v| v.leer().ok()).collect::<Vec<_>>();
+            let antes = leer();
+            if m.puesta().is_none() {
+                println!("{}: aquí no existe", m.id);
+                continue;
+            }
+            let cambiar = |si| if m.pide_permiso() { con_permiso(&[(m, si)], &f, |a| atender(a[1], &a[2..])) } else { m.cambiar(si, &f) };
+            let (si, puesta) = (cambiar(true), m.puesta());
+            let (no, luego) = (cambiar(false), leer());
+            let bien = si.is_ok() && no.is_ok() && puesta == Some(true) && luego == antes;
+            println!("{}: {}", m.id, if bien { "bien" } else { "MAL" });
+            // La hibernación depende de la máquina, y las virtuales no suelen tenerla.
+            if !bien && m.id != "hibernar" {
+                mal.push(format!("{}: {si:?} {puesta:?} {no:?} {antes:?} {luego:?}", m.id));
+            }
+        }
+        assert!(mal.is_empty(), "{mal:#?}");
+        assert!(apuntes(&f).unwrap().is_empty());
+    }
+
     /// Solo lee: las de verdad no se cambian en las pruebas.
     #[test]
     fn se_leen_las_de_verdad() {

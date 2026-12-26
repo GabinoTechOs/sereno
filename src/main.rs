@@ -30,6 +30,10 @@ fn main() {
         // La copia que se abre con permiso para hacer una sola cosa y cerrarse.
         ["--permiso", ..] => std::process::exit(acciones::atender(&args[1..]) as i32),
         ["--atajo"] => atajo::escuchar(None),
+        // Estas tres las usa el instalador.
+        ["--cerrar", ruta] => atajo::cerrar(ruta),
+        ["--quitar-atajo"] => _ = atajo::quitar_el_mio(),
+        ["--deshacer"] => std::process::exit(mejoras::deshacer().or_else(|e| if e == acciones::Fallo::SinPermiso { mejoras::deshacer_con_permiso() } else { Err(e) }).is_err() as i32),
         // Para probar el atajo con otra tecla, sin tocar la de verdad.
         ["--atajo", "--tecla", t] => atajo::escuchar(t.parse().ok()),
         // Cifras en un archivo, para compararlas con las de Windows.
