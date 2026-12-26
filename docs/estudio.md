@@ -55,5 +55,6 @@ Cambia según lo ocupado que esté el PC: con un juego en marcha, a la vista fue
 ## Sin probar
 
 - Las acciones que piden administrador: el permiso solo lo puede aceptar una persona.
+- Quitar un programa de Windows de verdad.
 - Otros equipos, gráficas AMD o Intel, y portátiles.
 - Lectores de pantalla.

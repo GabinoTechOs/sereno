@@ -6,7 +6,18 @@ Gratis, en diez idiomas, sin cuenta, sin instalar nada y sin conectarse a intern
 
 *[English below](#english)*
 
-> **Versión de prueba.** El nombre es provisional. Funciona en el PC donde se ha hecho (Windows 11, Ryzen 7 5800X, gráfica NVIDIA).
+![Página de rendimiento, con la gráfica del procesador](docs/rendimiento.png)
+
+> **Versión de prueba.** Funciona en el PC donde se ha hecho (Windows 11, Ryzen 7 5800X, gráfica NVIDIA). Falta probar a fondo lo que pide administrador y quitar programas. Si algo falla en el tuyo, [cuéntalo](https://github.com/GabinoTechOs/sereno/issues).
+
+## Descargar
+
+**[Descargar Sereno para Windows 11 (x64)](https://github.com/GabinoTechOs/sereno/releases)**
+
+1. Descomprime el ZIP en una carpeta fija, por ejemplo `C:\Sereno`.
+2. Abre `Sereno.exe`.
+
+No está firmado, así que Windows puede avisar de que el editor es desconocido. En la página de descarga está el SHA-256 para comprobar el archivo.
 
 ## Qué hace
 
@@ -16,7 +27,9 @@ Gratis, en diez idiomas, sin cuenta, sin instalar nada y sin conectarse a intern
 - **Qué ha pasado.** La última hora: si el PC se atascó, ves quién era.
 - **Quién usa…** Qué programa tiene abierto un archivo o un puerto de red.
 - **Al encender** y **Servicios.** Se apagan y se vuelven a encender; no se borra nada.
-- **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows.
+- **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows; esos se recuperan instalándolos otra vez desde la Tienda, sin lo que tuvieran guardado.
+
+![Servicios que casi nadie usa, cada uno con su explicación](docs/servicios.png)
 
 ## Usar
 
@@ -60,4 +73,4 @@ Licencia [MIT](LICENSE).
 
 ## English
 
-A task manager for Windows 11 that explains itself: what is slowing your PC down, what each process is and whether it is safe to close. Ten languages, following Windows. No admin rights, drivers, services or internet connection. Tweaks and the Ctrl + Shift + Esc option are off by default and fully reversible. CPU temperature is not shown because Windows does not provide it without a driver. Test release; the name is provisional.
+A task manager for Windows 11 that explains itself: what is slowing your PC down, what each process is and whether it is safe to close. Ten languages, following Windows. No admin rights, drivers, services or internet connection. Tweaks and the Ctrl + Shift + Esc option are off by default and fully reversible. CPU temperature is not shown because Windows does not provide it without a driver. You can also turn off rarely used services and remove apps that come with Windows (those have to be reinstalled from the Store). Unsigned test release: [download](https://github.com/GabinoTechOs/sereno/releases).
