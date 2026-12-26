@@ -63,7 +63,7 @@ No pide permiso de administrador: los programas abiertos como administrador no s
 
 Sereno is a task manager you can understand. It tells you what is slowing your PC down, which program is causing it and what each one is for.
 
-• Summary: how your PC is doing at a glance and, if something is wrong, what it is and what to do.
+• Overview: how your PC is doing at a glance and, if something is wrong, what it is and what to do.
 • Programs grouped together, with CPU, memory, disk, network and GPU use, and an explanation of each one.
 • Warns you before closing something Windows needs or that may have unsaved work.
 • Pause a program, or let it use only what the others leave free.
