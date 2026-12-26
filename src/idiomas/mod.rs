@@ -112,7 +112,7 @@ mod pruebas {
                     mirar(&p, v);
                     continue;
                 }
-                let t = std::fs::read_to_string(&p).unwrap();
+                let t = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
                 let t = t.split("#[cfg(test)]\nmod").next().unwrap();
                 for (i, _) in t.match_indices("tr(\"").filter(|(i, _)| !t[..*i].ends_with('s')).chain(t.match_indices("trf(\"")) {
                     let r = &t[i..][t[i..].find('"').unwrap() + 1..];
