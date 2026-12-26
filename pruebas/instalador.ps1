@@ -7,11 +7,17 @@ $exe = "$app\Sereno.exe"
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $tema = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 function Comprobar($que, $si) { if ($si) { "bien: $que" } else { throw "MAL: $que" } }
-function Lanzar($p, $a) { (Start-Process $p $a -Wait -PassThru).ExitCode }
+# Sin -Wait: esperaría también al que escucha el teclado, que se queda abierto.
+function Lanzar($p, $a) {
+    $x = Start-Process $p $a -PassThru
+    $null = $x.Handle
+    if (-not $x.WaitForExit(60000)) { throw "MAL: no acaba: $p $a" }
+    $x.ExitCode
+}
 function Oyente { @(Get-CimInstance Win32_Process -Filter "Name='Sereno.exe'" | Where-Object CommandLine -like '*--atajo*') }
 function Desinstalar {
     Comprobar 'desinstala' ((Lanzar "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES') -eq 0)
-    for ($i = 0; $i -lt 40 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep -Milliseconds 250 }
+    for ($i = 0; $i -lt 120 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep -Milliseconds 250 }
 }
 
 Comprobar 'instala' ((Lanzar $inst '/VERYSILENT /SUPPRESSMSGBOXES /LANG=es') -eq 0)
