@@ -1,0 +1,99 @@
+//! Qué ha pasado: la última hora, y quién gastaba en cada momento.
+
+use std::time::{Duration, SystemTime};
+
+use eframe::egui::*;
+
+use super::estilo::*;
+use super::graficas::{Serie, TRAMOS, grande, hora_local, tope};
+use super::resumen::{cifra, cifra_de_programa};
+use super::{App, titulo};
+use crate::formato::duracion;
+use crate::muestreo::MEDIDAS;
+
+pub struct Estado {
+    medida: usize,
+    tramo: usize,
+    fijada: Option<SystemTime>,
+    ultima: Option<SystemTime>,
+}
+
+impl Default for Estado {
+    fn default() -> Self {
+        Estado { medida: 0, tramo: 2, fijada: None, ultima: None }
+    }
+}
+
+impl App {
+    pub fn historial(&mut self, ui: &mut Ui) {
+        let k = colores(ui.ctx());
+        titulo(ui, "Qué ha pasado", "¿El PC se ha atascado hace un rato? Pasa el ratón por la gráfica y mira quién era. Pulsa para dejarlo fijo.");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (i, m) in MEDIDAS.iter().enumerate() {
+                if ui.add(Button::new(*m).selected(self.h.medida == i)).clicked() {
+                    self.h.medida = i;
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                for (i, t) in TRAMOS.iter().enumerate().skip(1).rev() {
+                    if ui.add(Button::new(t.0).selected(self.h.tramo == i)).clicked() {
+                        self.h.tramo = i;
+                    }
+                }
+            });
+        });
+        let i = self.h.medida;
+        let tramo = TRAMOS[self.h.tramo].1;
+        let h = self.ultimos(tramo as u64 + 5);
+        let techo = if i == 3 { tope(h.iter().map(|p| p.v[3]).fold(0.0, f32::max), 125_000.0) } else { 100.0 };
+        let (r, t) = hoja(ui, |ui| grande(ui, 230.0, &[Serie { nombre: MEDIDAS[i], color: k.medidas[i], puntos: h.iter().map(|p| (p.hora, p.v[i])).collect() }], tramo, techo, &|x| cifra(i, x)));
+        if r.clicked() {
+            self.h.fijada = if self.h.fijada.is_some() { None } else { t };
+        }
+        if let Some(t) = t {
+            self.h.ultima = Some(t);
+        }
+        ui.add_space(4.0);
+        // Se junta lo de unos segundos alrededor: en una sola lectura puede faltar alguien.
+        let cuando = self.h.fijada.or(t).or(self.h.ultima);
+        let mirar = cuando.unwrap_or(h.last().map_or(SystemTime::now(), |p| p.hora));
+        let lejos = |a: SystemTime| a.duration_since(mirar).unwrap_or_else(|e| e.duration());
+        let cerca: Vec<_> = h.iter().filter(|p| lejos(p.hora) <= Duration::from_secs(3)).collect();
+        let mut v: Vec<(&str, &str, f32)> = vec![];
+        for p in &cerca {
+            for (n, f, u) in &p.destacan {
+                match v.iter_mut().find(|x| x.0 == &**n) {
+                    Some(x) => x.2 += u[i] / cerca.len() as f32,
+                    None => v.push((n, f, u[i] / cerca.len() as f32)),
+                }
+            }
+        }
+        v.retain(|x| x.2 > 0.05);
+        v.sort_by(|a, b| b.2.total_cmp(&a.2));
+        hoja(ui, |ui| {
+            ui.set_min_height(ui.available_height());
+            ui.horizontal(|ui| {
+                ui.label(fuerte(format!("A las {}", hora_local(mirar)), 16.0));
+                if self.h.fijada.is_some() && ui.button("Soltar").clicked() {
+                    self.h.fijada = None;
+                }
+                let guardado = self.m.historia.lock().unwrap().front().map_or(0, |p| p.hora.elapsed().unwrap_or_default().as_secs());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(format!("Guardado: {}. Se borra al cerrar.", duracion(guardado))).small().color(k.tenue)));
+            });
+            ui.add_space(4.0);
+            if v.is_empty() {
+                ui.label(RichText::new("En ese momento nadie gastaba nada que destacar.").color(k.tenue));
+            }
+            let mayor = v.first().map_or(1.0, |x| x.2).max(0.001);
+            for (n, f, x) in v.into_iter().take(8) {
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+                self.icono(ui, f, Rect::from_center_size(pos2(r.left() + 9.0, r.center().y), vec2(18.0, 18.0)));
+                escribir(ui, pos2(r.left() + 28.0, r.center().y), Align2::LEFT_CENTER, n, FontId::proportional(14.0), k.tinta, 230.0);
+                let b = Rect::from_min_max(pos2(r.left() + 270.0, r.center().y - 5.0), pos2(r.right() - 90.0, r.center().y + 5.0));
+                ui.painter().rect_filled(Rect::from_min_size(b.min, vec2((b.width() * x / mayor).max(2.0), 10.0)), 3.0, k.medidas[i]);
+                escribir(ui, pos2(r.right(), r.center().y), Align2::RIGHT_CENTER, &cifra_de_programa(i, x), negrita(13.5), k.tinta, 85.0);
+            }
+        });
+    }
+}

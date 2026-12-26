@@ -1,0 +1,564 @@
+//! La lista de programas y la ficha del elegido.
+
+use std::time::Instant;
+
+use eframe::egui::*;
+
+use super::estilo::*;
+use super::resumen::cifra_de_programa;
+use super::{App, Conjunto, Dialogo, Orden};
+use crate::acciones::{self, Receta, Riesgo};
+use crate::formato::*;
+use crate::muestreo::{Foto, Grupo, MEDIDAS, Tipo, Uso};
+use crate::sistema::grupos::arbol;
+
+const FILA: f32 = 34.0;
+const COLUMNA: f32 = 88.0;
+
+#[derive(Default)]
+pub struct Estado {
+    buscar: String,
+    pub buscar_ya: bool,
+    filtro: Option<Tipo>,
+    abiertos: Conjunto,
+    /// Grupo elegido y, dentro, un proceso suelto.
+    elegido: Option<(String, Option<u32>)>,
+    /// Claves en el orden en que se ven.
+    lista: Vec<String>,
+    /// Para no mover la lista bajo el ratón.
+    raton: Option<(Pos2, Instant)>,
+    quieta: bool,
+    llevar: bool,
+    /// Cuánto se ha bajado la lista.
+    altura: f32,
+    menu: bool,
+    diana: bool,
+    /// Orden completa y si va tranquilo, del proceso elegido: se piden una vez.
+    datos: Option<(u32, Option<String>, bool, Instant)>,
+}
+
+fn medida(u: &Uso, i: usize) -> f64 {
+    match i {
+        0 => u.cpu as f64,
+        1 => u.memoria as f64,
+        2 => u.disco,
+        3 => u.red.unwrap_or(-1.0),
+        _ => u.gpu as f64,
+    }
+}
+
+/// Orden de la lista. Con el nombre va por apartados; con una medida, todo junto de más a menos.
+fn ordenada(f: &Foto, por: usize) -> Vec<String> {
+    let mut v: Vec<&Grupo> = f.grupos.iter().collect();
+    if por == 0 {
+        v.sort_by_cached_key(|g| (g.tipo, llano(&g.nombre), g.clave.clone()));
+    } else {
+        // A igual gasto, por nombre: así los que no hacen nada no bailan.
+        v.sort_by_cached_key(|g| llano(&g.nombre));
+        let redondo = |g: &Grupo| (medida(&g.uso, por - 1) * if matches!(por, 1 | 5) { 10.0 } else { 1.0 / 1024.0 }).round() as i64;
+        v.sort_by_key(|g| std::cmp::Reverse(redondo(g)));
+    }
+    v.into_iter().map(|g| g.clave.clone()).collect()
+}
+
+/// Con la lista quieta: los de antes siguen en su sitio, los nuevos van al final y los cerrados desaparecen.
+fn sin_mover(antes: &[String], ahora: Vec<String>) -> Vec<String> {
+    let mut v: Vec<String> = antes.iter().filter(|k| ahora.contains(k)).cloned().collect();
+    v.extend(ahora.into_iter().filter(|k| !antes.contains(k)));
+    v
+}
+
+impl Estado {
+    pub fn elegir(&mut self, clave: String) {
+        self.elegido = Some((clave, None));
+        self.buscar.clear();
+        self.filtro = None;
+        self.llevar = true;
+    }
+
+    /// La próxima foto se ordena entera, esté donde esté el ratón.
+    pub fn rehacer(&mut self) {
+        self.lista.clear();
+    }
+
+    pub fn ordenar(&mut self, f: &Foto, por: usize) {
+        let nueva = ordenada(f, por);
+        self.lista = if self.quieta && !self.lista.is_empty() { sin_mover(&self.lista, nueva) } else { nueva };
+    }
+}
+
+impl App {
+    pub fn programas(&mut self, ui: &mut Ui) {
+        if self.p.lista.is_empty() {
+            self.p.ordenar(&self.foto, self.aj.orden);
+        }
+        self.tira(ui);
+        ui.add_space(6.0);
+        self.barra(ui);
+        let foto = self.foto.clone();
+        let elegido = self.p.elegido.clone().and_then(|(c, p)| Some((foto.grupos.iter().find(|g| g.clave == c)?, p)));
+        if let Some((g, pid)) = elegido {
+            Panel::right("ficha").exact_size(324.0).resizable(false).show_separator_line(false).frame(Frame::new().inner_margin(Margin { left: 8, ..Default::default() })).show(ui, |ui| self.ficha(ui, g, pid));
+        }
+        CentralPanel::default().frame(Frame::new()).show(ui, |ui| self.tabla(ui, &foto));
+    }
+
+    fn barra(&mut self, ui: &mut Ui) {
+        let k = colores(ui.ctx());
+        ui.horizontal(|ui| {
+            let r = ui.add(TextEdit::singleline(&mut self.p.buscar).hint_text("Buscar por nombre, ventana o número").desired_width(270.0).margin(Margin::symmetric(10, 7)));
+            if std::mem::take(&mut self.p.buscar_ya) {
+                r.request_focus();
+            }
+            if !self.p.buscar.is_empty() && ui.button(RichText::new("\u{E711}").font(simbolo(12.0))).on_hover_text("Borrar la búsqueda (Esc)").clicked() {
+                self.p.buscar.clear();
+            }
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (f, t) in [(None, "Todo"), (Some(Tipo::Abierta), "Abiertos"), (Some(Tipo::Fondo), "En segundo plano"), (Some(Tipo::Windows), "De Windows")] {
+                if ui.add(Button::new(t).selected(self.p.filtro == f)).clicked() {
+                    self.p.filtro = f;
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let b = ui.add(Button::new((RichText::new("\u{E81D}").font(simbolo(15.0)), "Señalar")).sense(Sense::drag()));
+                let b = b.on_hover_text("Arrástralo hasta una ventana y suéltalo: te digo de qué programa es.");
+                if b.dragged() {
+                    self.p.diana = true;
+                    ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+                }
+                if b.drag_stopped() && std::mem::take(&mut self.p.diana) {
+                    self.senalar(ui.ctx());
+                }
+                if self.p.quieta {
+                    ui.label(RichText::new("Lista quieta").small().color(k.tenue)).on_hover_text("Mientras mueves el ratón por la lista, las filas no cambian de sitio. Las cifras sí.");
+                }
+            });
+        });
+        ui.add_space(4.0);
+    }
+
+    fn senalar(&mut self, ctx: &Context) {
+        let Some(pid) = crate::herramientas::bajo_el_raton() else { return };
+        let g = self.foto.grupos.iter().find(|g| g.procesos.iter().any(|i| self.foto.procesos[*i].pid == pid));
+        match g.map(|g| g.clave.clone()) {
+            Some(c) => self.ir(ctx, crate::diagnostico::Ir::Programa(c)),
+            None => self.avisar("No reconozco esa ventana.", true, None),
+        }
+    }
+
+    fn tabla(&mut self, ui: &mut Ui, foto: &Foto) {
+        let k = colores(ui.ctx());
+        Frame::new().fill(k.hoja).stroke(Stroke::new(1.0, k.linea)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(1)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // Cabecera
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+            // Con poco sitio se quitan columnas por la derecha del nombre, pero nunca la que ordena.
+            let caben = (((r.width() - 235.0) / COLUMNA) as usize).clamp(1, 5);
+            let mut columnas: Vec<usize> = (0..5).collect();
+            for quitar in [2, 4, 3, 1, 0] {
+                if columnas.len() > caben && self.aj.orden != quitar + 1 {
+                    columnas.retain(|c| *c != quitar);
+                }
+            }
+            let fin = r.right() - 14.0;
+            let x = |n: usize| fin - COLUMNA * (columnas.len() - 1 - n) as f32;
+            let nombre = Rect::from_min_max(r.min, pos2(fin - COLUMNA * columnas.len() as f32, r.max.y));
+            let mut nuevo = None;
+            for (c, zona) in std::iter::once((0, nombre)).chain(columnas.iter().enumerate().map(|(n, c)| (c + 1, Rect::from_min_max(pos2(x(n) - COLUMNA + 6.0, r.top()), pos2(x(n) + 6.0, r.bottom()))))) {
+                let s = ui.interact(zona, ui.scope_id().with(("col", c)), Sense::click());
+                let t = if c == 0 { "Nombre" } else { MEDIDAS[c - 1] };
+                s.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Ordenar por {t}")));
+                let aqui = self.aj.orden == c;
+                let letra = if aqui { negrita(13.0) } else { FontId::proportional(13.0) };
+                let color = if aqui || s.hovered() { k.tinta } else { k.tenue };
+                if c == 0 {
+                    escribir(ui, pos2(r.left() + 14.0, r.center().y), Align2::LEFT_CENTER, t, letra, color, 200.0);
+                } else {
+                    escribir(ui, pos2(zona.right() - 6.0, r.center().y), Align2::RIGHT_CENTER, t, letra, color, COLUMNA);
+                    if aqui {
+                        ui.painter().hline(zona.right() - 60.0..=zona.right() - 6.0, r.bottom() - 2.0, Stroke::new(2.0, k.medidas[c - 1]));
+                    }
+                }
+                let ayuda = ["", "Parte del procesador que usa.", "La memoria que solo usa él.", "Lo que lee y escribe por segundo. Sin permiso de administrador Windows no separa los archivos de lo que se pasan los programas entre sí, así que puede salir algo de más.", "Lo que envía y recibe por segundo. «—» es que Windows no deja verlo sin permiso.", "Parte de la gráfica que usa."][c];
+                let s = if ayuda.is_empty() { s } else { s.on_hover_text(ayuda) };
+                if s.clicked() {
+                    nuevo = Some(c);
+                }
+            }
+            ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0, k.linea));
+            if let Some(c) = nuevo {
+                self.aj.orden = c;
+                self.p.lista.clear();
+                self.p.ordenar(foto, c);
+                let _ = self.aj.guardar();
+            }
+
+            // Qué se ve
+            let busca = llano(self.p.buscar.trim());
+            let vale = |g: &Grupo| {
+                self.p.filtro.is_none_or(|t| t == g.tipo)
+                    && (busca.is_empty() || llano(&g.nombre).contains(&busca) || g.ventanas.iter().any(|v| llano(&v.titulo).contains(&busca)) || g.procesos.iter().any(|i| foto.procesos.get(*i).is_some_and(|p| llano(&p.nombre).contains(&busca) || p.pid.to_string() == busca || p.servicios.iter().any(|s| llano(&s.0).contains(&busca) || llano(&s.1).contains(&busca)))))
+            };
+            enum F<'a> {
+                Apartado(Tipo, usize),
+                Grupo(&'a Grupo),
+                Proceso(&'a Grupo, usize),
+            }
+            let grupos: Vec<&Grupo> = self.p.lista.iter().filter_map(|c| foto.grupos.iter().find(|g| g.clave == *c)).filter(|g| vale(g)).collect();
+            let mut filas = vec![];
+            let mut antes = None;
+            for g in &grupos {
+                if self.aj.orden == 0 && self.p.filtro.is_none() && antes != Some(g.tipo) {
+                    antes = Some(g.tipo);
+                    filas.push(F::Apartado(g.tipo, grupos.iter().filter(|x| x.tipo == g.tipo).count()));
+                }
+                filas.push(F::Grupo(g));
+                if self.p.abiertos.contains(&g.clave) {
+                    filas.extend(g.procesos.iter().map(|i| F::Proceso(g, *i)));
+                }
+            }
+            if filas.is_empty() {
+                ui.add_space(30.0);
+                ui.vertical_centered(|ui| ui.label(RichText::new("No hay nada con ese nombre.").color(k.tenue)));
+                ui.allocate_space(ui.available_size());
+                return;
+            }
+
+            // Teclado: arriba, abajo, abrir y cerrar grupos, y Supr.
+            let libre = ui.ctx().memory(|m| m.focused().is_none()) && self.dialogo.is_none();
+            let (mut mover, mut supr, mut abrir, mut plegar) = (0i32, false, false, false);
+            if libre {
+                ui.input_mut(|i| {
+                    mover = i.consume_key(Modifiers::NONE, Key::ArrowDown) as i32 - i.consume_key(Modifiers::NONE, Key::ArrowUp) as i32;
+                    supr = i.consume_key(Modifiers::NONE, Key::Delete);
+                    abrir = i.consume_key(Modifiers::NONE, Key::ArrowRight);
+                    plegar = i.consume_key(Modifiers::NONE, Key::ArrowLeft);
+                    if i.consume_key(Modifiers::NONE, Key::Escape) {
+                        self.p.elegido = None;
+                    }
+                });
+            }
+            let clave = |f: &F| match f {
+                F::Apartado(..) => None,
+                F::Grupo(g) => Some((g.clave.clone(), None)),
+                F::Proceso(g, i) => Some((g.clave.clone(), Some(foto.procesos[*i].pid))),
+            };
+            if mover != 0 {
+                let n = filas.iter().position(|f| self.p.elegido.is_some() && clave(f) == self.p.elegido);
+                let mut j = n.map_or(0, |n| (n as i32 + mover).clamp(0, filas.len() as i32 - 1) as usize);
+                if clave(&filas[j]).is_none() {
+                    j = (j as i32 + if j == 0 { 1 } else { mover }).clamp(0, filas.len() as i32 - 1) as usize;
+                }
+                self.p.elegido = clave(&filas[j]).or(self.p.elegido.take());
+                self.p.llevar = true;
+            }
+            if let Some((c, _)) = &self.p.elegido {
+                if abrir {
+                    self.p.abiertos.insert(c.clone());
+                }
+                if plegar {
+                    self.p.abiertos.remove(c);
+                }
+            }
+
+            let mut zona = ScrollArea::vertical().auto_shrink([false, false]);
+            if std::mem::take(&mut self.p.llevar)
+                && let Some(n) = filas.iter().position(|f| clave(f) == self.p.elegido)
+            {
+                let alto = ui.available_height();
+                let ahora = self.p.altura;
+                let y = n as f32 * FILA;
+                if y < ahora || y + FILA > ahora + alto {
+                    zona = zona.vertical_scroll_offset((y - alto / 2.0).max(0.0));
+                }
+            }
+            self.p.menu = false;
+            let mut pedir_cierre = supr.then(|| self.p.elegido.clone()).flatten();
+            let s = zona.show_rows(ui, FILA, filas.len(), |ui, rango| {
+                for f in &filas[rango] {
+                    let (r, s) = ui.allocate_exact_size(vec2(ui.available_width(), FILA), Sense::click());
+                    let medio = r.center().y;
+                    let (g, uso, hijo) = match f {
+                        F::Apartado(t, n) => {
+                            let t = match t {
+                                Tipo::Abierta => "Abiertos",
+                                Tipo::Fondo => "En segundo plano",
+                                Tipo::Windows => "De Windows",
+                            };
+                            escribir(ui, pos2(r.left() + 14.0, medio + 3.0), Align2::LEFT_CENTER, &format!("{t} · {n}"), negrita(13.0), k.tenue, 300.0);
+                            continue;
+                        }
+                        F::Grupo(g) => (*g, &g.uso, None),
+                        F::Proceso(g, i) => (*g, &foto.procesos[*i].uso, Some(&foto.procesos[*i])),
+                    };
+                    let aqui = clave(f) == self.p.elegido;
+                    let nombre = hijo.map_or(&g.nombre, |p| &p.nombre);
+                    s.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, aqui, nombre));
+                    if aqui || s.hovered() {
+                        ui.painter().rect_filled(r, 0.0, if aqui { k.elegido } else { k.realce });
+                    }
+                    // Las cifras, con un fondo más fuerte cuanto más gasta.
+                    for (n, c) in columnas.iter().enumerate() {
+                        let v = medida(uso, *c);
+                        let parte = match c {
+                            1 => v / foto.memoria.total as f64 * 5.0,
+                            2 => v / 50e6,
+                            3 => v / 6e6,
+                            _ => v / 50.0,
+                        };
+                        if parte > 0.02 {
+                            let z = Rect::from_min_max(pos2(x(n) - COLUMNA + 14.0, r.top() + 4.0), pos2(x(n) + 6.0, r.bottom() - 4.0));
+                            ui.painter().rect_filled(z, 5.0, k.medidas[*c].gamma_multiply(0.08 + 0.34 * (parte as f32).clamp(0.0, 1.0)));
+                        }
+                        let t = if v < 0.0 { "—".into() } else { cifra_de_programa(*c, v as f32) };
+                        escribir(ui, pos2(x(n), medio), Align2::RIGHT_CENTER, &t, FontId::proportional(13.5), if v < 0.05 { k.tenue } else { k.tinta }, COLUMNA);
+                    }
+                    let mut izq = r.left() + 12.0;
+                    if hijo.is_none() && g.procesos.len() > 1 {
+                        let z = Rect::from_center_size(pos2(izq + 5.0, medio), vec2(22.0, FILA));
+                        let b = ui.interact(z, ui.scope_id().with(("abre", &g.clave)), Sense::click());
+                        let abierto = self.p.abiertos.contains(&g.clave);
+                        b.widget_info(|| WidgetInfo::labeled(Role::Button, true, if abierto { "Plegar" } else { "Desplegar" }));
+                        ui.painter().text(z.center(), Align2::CENTER_CENTER, if abierto { "\u{E70D}" } else { "\u{E76C}" }, simbolo(10.0), if b.hovered() { k.tinta } else { k.tenue });
+                        if b.clicked() || s.double_clicked() {
+                            if abierto { self.p.abiertos.remove(&g.clave) } else { self.p.abiertos.insert(g.clave.clone()) };
+                        }
+                    }
+                    izq += if hijo.is_some() { 40.0 } else { 16.0 };
+                    self.icono(ui, hijo.map_or(&g.ficha, |p| &p.ficha), Rect::from_center_size(pos2(izq + 9.0, medio), vec2(18.0, 18.0)));
+                    izq += 26.0;
+                    let hueco = x(0) - COLUMNA - izq;
+                    let colgada = hijo.is_none() && g.ventanas.iter().any(|v| v.colgada);
+                    let congelado = hijo.map_or_else(|| g.procesos.iter().all(|i| foto.procesos[*i].congelado), |p| p.congelado);
+                    let z = escribir(ui, pos2(izq, medio), Align2::LEFT_CENTER, nombre, FontId::proportional(14.0), k.tinta, hueco);
+                    let extra = match hijo {
+                        _ if colgada => "No responde".into(),
+                        _ if congelado => "En pausa".into(),
+                        Some(p) => p.pid.to_string(),
+                        None if g.procesos.len() > 1 => format!("{}", g.procesos.len()),
+                        None => String::new(),
+                    };
+                    if !extra.is_empty() && hueco - z.width() > 40.0 {
+                        escribir(ui, pos2(z.right() + 8.0, medio), Align2::LEFT_CENTER, &extra, FontId::proportional(12.5), if colgada { k.mal } else { k.tenue }, hueco - z.width() - 10.0);
+                    }
+                    if s.clicked() || s.secondary_clicked() {
+                        self.p.elegido = clave(f);
+                    }
+                    let pid = hijo.map(|p| p.pid);
+                    let menu = s.context_menu(|ui| {
+                        ui.set_min_width(190.0);
+                        self.botones(ui, g, pid, true);
+                    });
+                    self.p.menu |= menu.is_some();
+                }
+            });
+            self.p.altura = s.state.clamped_offset().y;
+            // La lista se queda quieta si el ratón se está moviendo por ella o hay un menú abierto.
+            let raton = ui.input(|i| i.pointer.hover_pos()).filter(|p| s.inner_rect.contains(*p));
+            match (raton, self.p.raton) {
+                (Some(p), Some((q, _))) if p == q => {}
+                (Some(p), _) => self.p.raton = Some((p, Instant::now())),
+                (None, _) => self.p.raton = None,
+            }
+            self.p.quieta = self.p.menu || self.dialogo.is_some() || self.p.raton.is_some_and(|x| x.1.elapsed().as_secs_f32() < 4.0);
+            if let Some((c, pid)) = pedir_cierre.take()
+                && let Some(g) = foto.grupos.iter().find(|g| g.clave == c)
+            {
+                self.pedir_cierre(g, pid);
+            }
+        });
+    }
+
+    fn pedir_cierre(&mut self, g: &Grupo, pid: Option<u32>) {
+        match pid.and_then(|p| self.foto.procesos.iter().find(|x| x.pid == p)) {
+            Some(p) => self.preguntar_cierre(format!("{} ({})", p.nombre, p.pid), vec![], vec![p.quien()]),
+            // Las ventanas del escritorio no cuentan: pedirle al Explorador que se cierre saca el menú de apagar.
+            None => self.preguntar_cierre(g.nombre.clone(), g.ventanas.iter().map(|v| v.v).collect(), self.quienes(g)),
+        }
+    }
+
+    /// Todo lo que se puede hacer con un programa o con uno de sus procesos.
+    fn botones(&mut self, ui: &mut Ui, g: &Grupo, pid: Option<u32>, menu: bool) {
+        let foto = self.foto.clone();
+        let Some(p) = pid.and_then(|x| foto.procesos.iter().find(|p| p.pid == x)).or(g.procesos.first().and_then(|i| foto.procesos.get(*i))) else { return };
+        let quienes = if pid.is_some() { vec![p.quien()] } else { self.quienes(g) };
+        let nombre = if pid.is_some() { format!("{} ({})", p.nombre, p.pid) } else { g.nombre.clone() };
+        let riesgo = self.riesgo(&quienes);
+        let vital = matches!(riesgo, Riesgo::Vital(_));
+        let congelado = quienes.iter().all(|q| foto.procesos.iter().any(|p| p.quien() == *q && p.congelado));
+        let boton = |ui: &mut Ui, simb: &str, t: &str, puede: bool, ayuda: &str| {
+            if !menu {
+                ui.spacing_mut().button_padding.x = 6.0;
+            }
+            let b = Button::new((RichText::new(simb).font(simbolo(14.0)), t));
+            let b = if menu { b.min_size(vec2(180.0, 30.0)).frame_when_inactive(false) } else { b.min_size(vec2(((ui.max_rect().width() - 7.0) / 2.0).floor(), 30.0)) };
+            let r = ui.add_enabled(puede, b);
+            let r = if ayuda.is_empty() { r } else { r.on_hover_text(ayuda).on_disabled_hover_text(ayuda) };
+            if r.clicked() && menu {
+                ui.close();
+            }
+            r.clicked()
+        };
+        let freno = if let Riesgo::Vital(t) = riesgo { t } else { "" };
+        let cuadro = |ui: &mut Ui, f: &mut dyn FnMut(&mut Ui)| if menu { f(ui) } else { _ = ui.horizontal_wrapped(|ui| f(ui)) };
+        cuadro(ui, &mut |ui| {
+            if boton(ui, "\u{E711}", "Cerrar", !vital, if vital { freno } else { "También con la tecla Supr" }) {
+                self.pedir_cierre(g, pid);
+            }
+            let lista: Vec<_> = foto.procesos.iter().map(|p| (p.pid, p.padre, p.creado)).collect();
+            let hijos = arbol(p.pid, &lista);
+            if hijos.len() > 1 && (pid.is_some() || menu) && boton(ui, "\u{E8FD}", "Cerrar con sus hijos", !vital, "Este y todo lo que ha abierto, sean o no del mismo programa.") {
+                let v: Vec<_> = hijos.iter().filter_map(|h| foto.procesos.iter().find(|p| p.pid == *h)).collect();
+                let q: Vec<_> = v.iter().map(|p| p.quien()).collect();
+                self.dialogo = Some(match self.riesgo(&q) {
+                    Riesgo::Vital(texto) => Dialogo::Vital { nombre: p.nombre.clone(), texto },
+                    r => {
+                        let mut nombres: Vec<&str> = v.iter().map(|p| p.nombre.as_str()).collect();
+                        nombres.sort();
+                        nombres.dedup();
+                        let mas = if nombres.len() > 8 { format!(" y {} más", nombres.len() - 8) } else { String::new() };
+                        nombres.truncate(8);
+                        let aviso = if let Riesgo::Cuidado(t) = r { format!("{t}\n\n") } else { String::new() };
+                        Dialogo::Seguro { titulo: format!("¿Cerrar {} procesos?", q.len()), texto: format!("{aviso}Se cortan de golpe y lo que no esté guardado se pierde: {}{mas}.", nombres.join(", ")), boton: "Cerrar todos".into(), orden: Orden::Finalizar { nombre: p.nombre.clone(), procesos: q } }
+                    }
+                });
+            }
+            if pid.is_none() && g.tipo != Tipo::Windows && boton(ui, "\u{E72C}", "Reiniciar", riesgo == Riesgo::Libre && !p.ruta.is_empty(), "Lo cierra con cuidado y lo abre otra vez.") {
+                match Receta::de(p.pid, &p.ruta) {
+                    Some(receta) => {
+                        let orden = Orden::Reiniciar { nombre: g.nombre.clone(), receta, ventanas: g.ventanas.iter().map(|v| v.v).collect(), procesos: quienes.clone() };
+                        let texto = if g.ventanas.is_empty() { "Trabaja en segundo plano: se corta y se vuelve a abrir." } else { "Si tienes algo sin guardar te preguntará antes de cerrarse. No lo fuerzo." };
+                        self.dialogo = Some(Dialogo::Seguro { titulo: format!("¿Reiniciar {}?", g.nombre), texto: texto.into(), boton: "Reiniciar".into(), orden });
+                    }
+                    None => self.avisar("Windows no deja ver cómo se abrió, así que no podría volver a abrirlo.", true, None),
+                }
+            }
+            if boton(ui, if congelado { "\u{E768}" } else { "\u{E769}" }, if congelado { "Reanudar" } else { "Poner en pausa" }, congelado || riesgo == Riesgo::Libre, "Se queda congelado tal como está y deja de gastar procesador. La memoria no se libera.") {
+                self.mandar(ui.ctx(), Orden::Congelar { nombre: nombre.clone(), procesos: quienes.clone(), si: !congelado });
+            }
+            let calma = self.p.datos.as_ref().is_some_and(|d| d.0 == p.pid && d.2);
+            if boton(ui, "\u{EC0A}", if calma { "Modo normal" } else { "Modo tranquilo" }, calma || riesgo == Riesgo::Libre, "Solo usa lo que les sobra a los demás. Sirve para que algo pesado no moleste.") {
+                self.mandar(ui.ctx(), Orden::Calmar { nombre: nombre.clone(), procesos: quienes.clone(), si: !calma });
+                self.p.datos = None;
+            }
+            if boton(ui, "\u{E838}", "Abrir carpeta", !p.ruta.is_empty(), "") {
+                self.mandar(ui.ctx(), Orden::Ubicacion(p.ruta.clone()));
+            }
+            if menu && boton(ui, "\u{E8C8}", "Copiar ruta", !p.ruta.is_empty(), "") {
+                ui.ctx().copy_text(p.ruta.clone());
+            }
+        });
+    }
+
+    fn ficha(&mut self, ui: &mut Ui, g: &Grupo, pid: Option<u32>) {
+        let k = colores(ui.ctx());
+        let foto = self.foto.clone();
+        let Some(p) = pid.and_then(|x| foto.procesos.iter().find(|p| p.pid == x)).or(g.procesos.first().and_then(|i| foto.procesos.get(*i))) else { return };
+        if self.p.datos.as_ref().is_none_or(|d| d.0 != p.pid || d.3.elapsed().as_secs() > 4) {
+            self.p.datos = Some((p.pid, crate::sistema::nt::orden(p.pid), acciones::tranquilo(p.pid), Instant::now()));
+        }
+        hoja(ui, |ui| {
+            ui.set_min_height(ui.available_height());
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - 6.0);
+                // El fabricante y la versión están en el propio archivo, también en las de la Tienda.
+                let f = self.m.fichas.de(&p.ruta);
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
+                    self.icono(ui, &p.ficha, r);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.add(Label::new(fuerte(if pid.is_some() { &p.nombre } else { &g.nombre }, 15.5)).wrap());
+                        let empresa = f.as_ref().map(|f| f.empresa.clone()).unwrap_or_default();
+                        if !empresa.is_empty() {
+                            ui.add(Label::new(RichText::new(empresa).small().color(k.tenue)).truncate());
+                        }
+                    });
+                });
+                ui.add_space(2.0);
+                let sabe = crate::saber::de(&p.nombre, &p.ruta, if pid.is_none() && p.ficha.starts_with("app:") { &g.nombre } else { f.as_ref().map_or("", |f| &f.nombre) }, f.as_ref().map_or("", |f| &f.empresa));
+                ui.add(Label::new(&sabe.que).wrap());
+                let consejo = match self.riesgo(&if pid.is_some() { vec![p.quien()] } else { self.quienes(g) }) {
+                    Riesgo::Vital(t) => ("\u{E72E}", k.mal, t),
+                    Riesgo::Cuidado(t) => ("\u{E7BA}", k.aviso, if sabe.si_se_cierra.is_empty() { t } else { sabe.si_se_cierra }),
+                    Riesgo::Libre => ("\u{E73E}", k.bien, if sabe.si_se_cierra.is_empty() { "Se puede cerrar sin problema para Windows." } else { sabe.si_se_cierra }),
+                };
+                ui.horizontal_top(|ui| {
+                    ui.label(RichText::new(consejo.0).font(simbolo(14.0)).color(consejo.1));
+                    ui.add(Label::new(RichText::new(consejo.2).color(k.tenue)).wrap());
+                });
+                ui.add_space(4.0);
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                self.botones(ui, g, pid, false);
+                ui.add_space(4.0);
+                if pid.is_none() && !g.ventanas.is_empty() {
+                    ui.separator();
+                    ui.label(fuerte("Ventanas", 13.0));
+                    for v in g.ventanas.iter().take(12) {
+                        let t = if v.colgada { format!("{} (no responde)", v.titulo) } else { v.titulo.clone() };
+                        if ui.add(Button::new(t).truncate().frame_when_inactive(false)).on_hover_text("Ir a esta ventana").clicked() {
+                            crate::atajo::delante(v.v as _);
+                        }
+                    }
+                }
+                ui.separator();
+                let mut dato = |t: &str, v: String| {
+                    if !v.is_empty() {
+                        ui.horizontal_top(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(86.0, 17.0), Sense::hover());
+                            escribir(ui, r.left_top(), Align2::LEFT_TOP, t, FontId::proportional(12.5), k.tenue, 86.0);
+                            ui.add(Label::new(RichText::new(v).small()).wrap().selectable(true));
+                        });
+                    }
+                };
+                dato("Número", p.pid.to_string());
+                dato("Versión", f.map(|f| f.version.clone()).unwrap_or_default());
+                dato("Abierto hace", {
+                    let ahora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+                    duracion((ahora - (p.creado / 10_000_000 - 11_644_473_600)).max(0) as u64)
+                });
+                dato("Lo abrió", foto.procesos.iter().find(|x| x.pid == p.padre && x.creado <= p.creado).map(|x| x.nombre.clone()).unwrap_or("Ya está cerrado".into()));
+                dato("Reservada", gigas(p.reservada as f64));
+                dato("Hilos", p.hilos.to_string());
+                dato("Recursos", p.identificadores.to_string());
+                dato("Servicios", p.servicios.iter().map(|s| s.1.clone()).collect::<Vec<_>>().join(", "));
+                dato("Archivo", p.ruta.clone());
+                let orden = self.p.datos.as_ref().and_then(|d| d.1.clone());
+                dato("Se abrió con", orden.clone().unwrap_or("Hace falta permiso de administrador para verlo.".into()));
+                if let Some(o) = orden.filter(|o| !o.is_empty())
+                    && ui.button("Copiar cómo se abrió").clicked()
+                {
+                    ui.ctx().copy_text(o);
+                }
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn foto(v: &[(&str, f32, Tipo)]) -> Foto {
+        Foto { grupos: v.iter().map(|(n, cpu, tipo)| Grupo { clave: n.to_string(), nombre: n.to_string(), ficha: String::new(), tipo: *tipo, procesos: vec![], ventanas: vec![], uso: Uso { cpu: *cpu, ..Default::default() } }).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn orden_de_la_lista() {
+        let f = foto(&[("b", 0.01, Tipo::Fondo), ("a", 0.02, Tipo::Windows), ("Á1", 9.0, Tipo::Abierta), ("z", 50.0, Tipo::Fondo)]);
+        assert_eq!(ordenada(&f, 1), ["z", "Á1", "a", "b"], "los parados, por nombre");
+        assert_eq!(ordenada(&f, 0), ["Á1", "b", "z", "a"]);
+    }
+
+    #[test]
+    fn la_lista_no_salta() {
+        let mut e = Estado::default();
+        e.ordenar(&foto(&[("a", 9.0, Tipo::Fondo), ("b", 5.0, Tipo::Fondo), ("c", 1.0, Tipo::Fondo)]), 1);
+        e.quieta = true;
+        e.ordenar(&foto(&[("d", 99.0, Tipo::Fondo), ("b", 50.0, Tipo::Fondo), ("a", 0.0, Tipo::Fondo)]), 1);
+        assert_eq!(e.lista, ["a", "b", "d"]);
+        e.quieta = false;
+        e.ordenar(&foto(&[("d", 99.0, Tipo::Fondo), ("b", 50.0, Tipo::Fondo), ("a", 0.0, Tipo::Fondo)]), 1);
+        assert_eq!(e.lista, ["d", "b", "a"]);
+    }
+}

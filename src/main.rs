@@ -1,0 +1,47 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod acciones;
+mod ajustes;
+mod atajo;
+mod diagnostico;
+mod ficha;
+mod formato;
+mod herramientas;
+mod icono;
+mod inicio;
+mod mejoras;
+mod muestreo;
+mod saber;
+mod servicios;
+mod sistema;
+mod ui;
+mod volcar;
+
+/// Provisional: lo elige el usuario. Cambiarlo aquí, en `build.rs` y en `Cargo.toml`.
+pub const NOMBRE: &str = "Sereno";
+pub const TITULO: &str = "Sereno";
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(|a| a.as_str()).collect::<Vec<_>>()[..] {
+        // La copia que se abre con permiso para hacer una sola cosa y cerrarse.
+        ["--permiso", ..] => std::process::exit(acciones::atender(&args[1..]) as i32),
+        ["--atajo"] => atajo::escuchar(None),
+        // Para probar el atajo con otra tecla, sin tocar la de verdad.
+        ["--atajo", "--tecla", t] => atajo::escuchar(t.parse().ok()),
+        // Cifras en un archivo, para compararlas con las de Windows.
+        ["--volcar", archivo, segundos] => volcar::volcar(archivo, segundos.parse().unwrap_or(10)),
+        ref x => {
+            let delante = x.contains(&"--delante");
+            let pagina = x.iter().position(|a| *a == "--pagina").and_then(|i| x.get(i + 1)).and_then(|p| {
+                use ui::Pagina::*;
+                [Resumen, Programas, Rendimiento, Historial, Herramientas, Inicio, Servicios, Mejoras, Ajustes].into_iter().find(|q| format!("{q:?}").eq_ignore_ascii_case(p))
+            });
+            // Con una ventana basta.
+            if pagina.is_none() && atajo::traer() {
+                return;
+            }
+            ui::abrir(delante, x.contains(&"--sin-foco"), pagina);
+        }
+    }
+}
