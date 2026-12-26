@@ -16,7 +16,7 @@ Gratis, en diez idiomas, sin cuenta, sin instalar nada y sin conectarse a intern
 - **Qué ha pasado.** La última hora: si el PC se atascó, ves quién era.
 - **Quién usa…** Qué programa tiene abierto un archivo o un puerto de red.
 - **Al encender** y **Servicios.** Se apagan y se vuelven a encender; no se borra nada.
-- **Mejoras.** 25 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual.
+- **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows.
 
 ## Usar
 

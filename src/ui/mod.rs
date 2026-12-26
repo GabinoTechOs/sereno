@@ -10,6 +10,7 @@ mod rendimiento;
 mod resumen;
 mod util;
 
+use crate::traidos::Traido;
 use crate::idiomas::{tr, trf};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -71,6 +72,8 @@ pub enum Orden {
     /// Todas las de un grupo.
     Mejoras(&'static str),
     DeshacerMejoras,
+    Quitar(Traido),
+    Volver(Traido),
 }
 
 impl Orden {
@@ -101,7 +104,23 @@ impl Orden {
             Orden::Mejora { nombre, id, si } => crate::mejoras::cambiar(id, *si).map(|_| if *si { trf("Hecho: {}.", &[&nombre]) } else { tr("Como estaba antes.").into() }),
             Orden::Mejoras(g) => crate::mejoras::encender(g).map(|_| trf("Hecho: {}.", &[&tr(g)])),
             Orden::DeshacerMejoras => crate::mejoras::deshacer().map(|_| tr("Todo como estaba antes de que yo lo tocara.").into()),
+            Orden::Quitar(t) => crate::traidos::quitar(t).map(|_| trf("{} ya no está.", &[&t.nombre])),
+            Orden::Volver(t) => crate::traidos::volver(t).map(|_| String::new()),
             Orden::Ubicacion(r) => acciones::ubicacion(r).map(|_| String::new()),
+        }
+    }
+
+    fn puede_pedir_permiso(&self) -> bool {
+        matches!(self, Orden::Mejora { .. } | Orden::Mejoras(_) | Orden::DeshacerMejoras) || self.con_permiso().is_some()
+    }
+
+    fn hacer_con_permiso(&self) -> Result<(), Fallo> {
+        match self {
+            // Estas apuntan antes cómo estaba.
+            Orden::Mejora { id, si, .. } => crate::mejoras::cambiar_con_permiso(id, *si),
+            Orden::Mejoras(g) => crate::mejoras::encender_con_permiso(g),
+            Orden::DeshacerMejoras => crate::mejoras::deshacer_con_permiso(),
+            o => acciones::con_permiso(&o.con_permiso().unwrap_or_default().iter().map(|x| x.as_str()).collect::<Vec<_>>()),
         }
     }
 
@@ -123,6 +142,7 @@ pub enum Respuesta {
     Servicios(Vec<servicios::Servicio>),
     Archivo(String, Result<(Vec<Quien>, bool), Fallo>),
     Puertos(Vec<crate::herramientas::Puerto>),
+    Traidos(Vec<Traido>),
 }
 
 enum Dialogo {
@@ -203,16 +223,19 @@ impl App {
             self.ocupado -= 1;
             match r {
                 Respuesta::Hecho(t) => {
-                    self.l.mejoras = None;
+                    self.l.repasar();
                     self.avisar(t, false, None);
                     self.m.ahora();
                     self.pedir_listas(ctx);
                 }
-                Respuesta::Mal(o, Fallo::SinPermiso) if o.con_permiso().is_some() => self.dialogo = Some(Dialogo::Permiso(o)),
+                Respuesta::Mal(o, Fallo::SinPermiso) if o.puede_pedir_permiso() => {
+                    self.l.repasar();
+                    self.dialogo = Some(Dialogo::Permiso(o));
+                }
                 // No se ha querido cerrar por las buenas: se ofrece la fuerza, pero la decide la persona.
                 Respuesta::Mal(Orden::Cerrar { nombre, procesos, .. }, f) => self.avisar(f.to_string(), true, Some(Orden::Finalizar { nombre, procesos })),
                 Respuesta::Mal(_, f) => {
-                    self.l.mejoras = None;
+                    self.l.repasar();
                     self.avisar(f.to_string(), true, None);
                     self.m.ahora();
                 }
@@ -220,6 +243,7 @@ impl App {
                 Respuesta::Servicios(v) => self.l.servicios = v,
                 Respuesta::Archivo(r, x) => self.u.archivo = Some((r, x)),
                 Respuesta::Puertos(v) => self.u.puertos = Some(v),
+                Respuesta::Traidos(v) => self.l.traidos = Some(v),
             }
         }
     }
@@ -334,7 +358,7 @@ impl App {
             ui.painter().text(pos2(r.left() + 40.0, r.center().y - 1.0), Align2::LEFT_CENTER, nombre, if aqui { negrita(14.0) } else { FontId::proportional(14.0) }, METAL);
             if s.clicked() {
                 self.pagina = p;
-                self.l.mejoras = None;
+                self.l.repasar();
                 if matches!(p, Pagina::Inicio | Pagina::Servicios) {
                     self.pedir_listas(ui.ctx());
                 }
@@ -387,12 +411,9 @@ impl App {
         });
         match orden {
             Some((o, false)) => self.mandar(ctx, o),
-            Some((o, true)) => self.en_segundo_plano(ctx, move || {
-                let args = o.con_permiso().unwrap();
-                match acciones::con_permiso(&args.iter().map(|x| x.as_str()).collect::<Vec<_>>()) {
-                    Ok(()) => Respuesta::Hecho(tr("Hecho, con permiso de administrador.").into()),
-                    Err(f) => Respuesta::Mal(o, if f == Fallo::SinPermiso { Fallo::Otro(f.to_string()) } else { f }),
-                }
+            Some((o, true)) => self.en_segundo_plano(ctx, move || match o.hacer_con_permiso() {
+                Ok(()) => Respuesta::Hecho(tr("Hecho, con permiso de administrador.").into()),
+                Err(f) => Respuesta::Mal(o, if f == Fallo::SinPermiso { Fallo::Otro(f.to_string()) } else { f }),
             }),
             None if sigue && !m.should_close() => self.dialogo = Some(d),
             None => {}

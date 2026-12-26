@@ -4,12 +4,13 @@ use crate::idiomas::{tr, trf};
 use eframe::egui::*;
 
 use super::estilo::*;
-use super::{App, Dialogo, Orden, titulo};
+use super::{App, Dialogo, Orden, Respuesta, titulo};
 use crate::acciones;
 use crate::ajustes::Tema;
 use crate::atajo;
 use crate::formato::llano;
 use crate::inicio::Entrada;
+use crate::traidos::Traido;
 use crate::servicios::{self, Detalle, Servicio, estado, intocable};
 
 #[derive(Default)]
@@ -18,9 +19,22 @@ pub struct Estado {
     pub servicios: Vec<Servicio>,
     /// Cada mejora, si está puesta; y cuántas se han cambiado desde aquí.
     pub mejoras: Option<(Vec<Option<bool>>, usize)>,
+    /// Los programas que trae Windows, y si ya se han pedido.
+    pub traidos: Option<Vec<Traido>>,
+    pedidos: bool,
+    /// Pestaña de Mejoras: cambios, servicios o programas.
+    parte: u8,
     buscar: String,
     en_marcha: bool,
     elegido: Option<(String, Detalle)>,
+}
+
+impl Estado {
+    /// Algo ha cambiado: la próxima vez que se vea Mejoras se vuelve a mirar.
+    pub fn repasar(&mut self) {
+        self.mejoras = None;
+        self.pedidos = false;
+    }
 }
 
 impl App {
@@ -60,7 +74,7 @@ impl App {
     }
 
     pub fn mejoras(&mut self, ui: &mut Ui) {
-        use crate::mejoras::{MEJORAS, cambiadas};
+        use crate::mejoras::{MEJORAS, SERVICIOS, cambiadas};
         let k = colores(ui.ctx());
         let (v, tocadas) = self.l.mejoras.get_or_insert_with(|| (MEJORAS.iter().map(|m| m.puesta()).collect(), cambiadas())).clone();
         ui.horizontal(|ui| {
@@ -74,10 +88,24 @@ impl App {
                 }
             });
         });
+        ui.horizontal_wrapped(|ui| {
+            for (i, n) in [tr("Cambios de Windows"), tr(SERVICIOS), tr("Programas que trae Windows")].into_iter().enumerate() {
+                ui.selectable_value(&mut self.l.parte, i as u8, n);
+            }
+        });
+        ui.add_space(4.0);
+        if self.l.parte == 2 {
+            return self.traidos(ui);
+        }
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let mut grupo = "";
+            let servicios = self.l.parte == 1;
+            if servicios {
+                ui.add(Label::new(RichText::new(tr("Apaga los que no uses: no se borran y puedes volver a encenderlos. Los que ya están parados casi no gastan, así que el PC no irá mucho más rápido.")).color(k.tenue)).wrap());
+                ui.add_space(4.0);
+            }
             for (m, si) in MEJORAS.iter().zip(v.iter().copied()) {
-                let Some(si) = si else { continue };
+                let Some(si) = si.filter(|_| (m.grupo == SERVICIOS) == servicios) else { continue };
                 if m.grupo != grupo {
                     ui.add_space(if grupo.is_empty() { 0.0 } else { 8.0 });
                     grupo = m.grupo;
@@ -85,10 +113,10 @@ impl App {
                     let (hay, puestas) = (suyas().count(), suyas().filter(|si| *si).count());
                     ui.horizontal(|ui| {
                         ui.label(fuerte(tr(grupo), 14.5));
-                        ui.label(RichText::new(trf("{} de {}", &[&puestas, &hay])).color(k.tenue));
+                        ui.label(RichText::new(trf("{} de {}", &[&if servicios { hay - puestas } else { puestas }, &hay])).color(k.tenue));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             // En lo que es cuestión de gusto, una a una.
-                            if puestas < hay && !matches!(grupo, "Aspecto" | "Más cómodo") && ui.button(tr("Encender todas")).clicked() {
+                            if puestas < hay && !matches!(grupo, "Aspecto" | "Más cómodo" | "Piden permiso de administrador") && ui.button(if servicios { tr("Apagar todos") } else { tr("Encender todas") }).clicked() {
                                 self.mandar(ui.ctx(), Orden::Mejoras(grupo));
                             }
                         });
@@ -97,7 +125,7 @@ impl App {
                 hoja(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if interruptor(ui, si, true, tr(m.nombre)).clicked() {
+                            if interruptor(ui, si != servicios, true, tr(m.nombre)).clicked() {
                                 self.mandar(ui.ctx(), Orden::Mejora { nombre: tr(m.nombre), id: m.id, si: !si });
                             }
                             ui.add_space(8.0);
@@ -110,9 +138,51 @@ impl App {
                     });
                 });
             }
+            if servicios {
+                return;
+            }
             ui.add_space(8.0);
             ui.label(fuerte(tr("Lo que no te voy a ofrecer"), 14.5));
             ui.add(Label::new(RichText::new(tr("«Liberar memoria», limpiar el registro, o apagar Defender, las actualizaciones y servicios al azar. No aceleran el PC y pueden estropearlo. Si va lento al arrancar, lo que de verdad ayuda está en «Al encender».")).color(k.tenue)).wrap());
+        });
+    }
+
+    fn traidos(&mut self, ui: &mut Ui) {
+        let k = colores(ui.ctx());
+        if !std::mem::replace(&mut self.l.pedidos, true) {
+            self.en_segundo_plano(ui.ctx(), || Respuesta::Traidos(crate::traidos::lista()));
+        }
+        ui.add(Label::new(RichText::new(tr("Quita los que no uses. Se van solo para tu usuario y casi todos se pueden volver a instalar desde la Tienda.")).color(k.tenue)).wrap());
+        ui.add_space(4.0);
+        let Some(v) = self.l.traidos.clone() else {
+            ui.spinner();
+            return;
+        };
+        hoja(ui, |ui| {
+            ui.set_min_height(ui.available_height());
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                if v.is_empty() {
+                    ui.label(tr("No queda ninguno por quitar."));
+                }
+                for t in v {
+                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 44.0), Sense::hover());
+                    self.icono(ui, &t.ficha, Rect::from_center_size(pos2(r.left() + 14.0, r.center().y), vec2(24.0, 24.0)));
+                    let donde = Rect::from_min_max(pos2(r.right() - 200.0, r.top()), r.max);
+                    let mut b = ui.new_child(UiBuilder::new().max_rect(donde).layout(Layout::right_to_left(Align::Center)).id_salt(&t.familia));
+                    let texto = if t.quitado { tr("Volver a instalar") } else { tr("Quitar") };
+                    let s = b.button(texto);
+                    s.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{texto}: {}", t.nombre)));
+                    escribir(ui, pos2(r.left() + 40.0, r.center().y), Align2::LEFT_CENTER, &t.nombre, negrita(14.0), if t.quitado { k.tenue } else { k.tinta }, s.rect.left() - r.left() - 52.0);
+                    if s.clicked() {
+                        if t.quitado {
+                            self.mandar(ui.ctx(), Orden::Volver(t));
+                        } else {
+                            self.dialogo = Some(Dialogo::Seguro { titulo: trf("¿Quitar {}?", &[&t.nombre]), texto: tr("Se borra también lo que tengas guardado dentro del programa. Para recuperarlo hay que instalarlo otra vez desde la Tienda.").into(), boton: tr("Quitar").into(), orden: Orden::Quitar(t) });
+                        }
+                    }
+                    ui.painter().hline(r.left() + 40.0..=r.right(), r.bottom() + 3.0, Stroke::new(1.0, k.linea));
+                }
+            });
         });
     }
 

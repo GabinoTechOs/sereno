@@ -334,6 +334,7 @@ pub fn atender(args: &[String]) -> u32 {
         ["servicio", "parar", id] => crate::servicios::parar(id),
         ["servicio", "reiniciar", id] => crate::servicios::reiniciar(id),
         ["inicio", sitio, si @ ("si" | "no"), id] => crate::inicio::Sitio::de(sitio).ok_or(Fallo::YaNoEsta).and_then(|s| crate::inicio::cambiar(s, id, si == "si")),
+        ["mejoras", sid, ref v @ ..] => crate::mejoras::atender(sid, v),
         _ => Err(Fallo::Otro("Orden desconocida".into())),
     };
     r.map_or_else(|e| e.codigo(), |_| 0)

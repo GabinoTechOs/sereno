@@ -1,4 +1,5 @@
-//! Ajustes de Windows que se notan. Todo es del usuario: no pide administrador ni toca Defender, las actualizaciones o los servicios.
+//! Ajustes de Windows que se notan. No tocan Defender ni las actualizaciones, y de los servicios solo los de una lista corta.
+//! Casi todos son del usuario; los pocos que piden administrador los escribe la copia con permiso y solo esos.
 //! Antes de cambiar nada se apunta cómo estaba, y apagar la mejora lo deja exactamente igual.
 
 use crate::idiomas::{tr, trf};
@@ -33,6 +34,11 @@ enum Valor {
     JuegosEnVentana(&'static str),
     /// El menú del botón derecho de siempre: una clave vacía tapa el nuevo.
     MenuDeAntes(&'static str),
+    /// Norma que solo escribe un administrador; por defecto no existe. Si es de todo el equipo, ruta, nombre y lo que se quiere.
+    Norma(bool, &'static str, &'static str, u32),
+    Hibernar,
+    /// Un servicio que se deja sin arrancar, y cómo arranca de serie.
+    Servicio(&'static str, u32),
 }
 use Valor::*;
 
@@ -50,6 +56,9 @@ const GLOBAL: &str = "DirectXUserGlobalSettings";
 const VENTANA: &str = "SwapEffectUpgradeEnable";
 const MENU: &str = "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 const AVANZADO: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+
+/// Este grupo se ve aparte y al revés: encendido es que el servicio puede trabajar.
+pub const SERVICIOS: &str = "Servicios que casi nadie usa";
 
 pub const MEJORAS: &[Mejora] = &[
     Mejora { id: "energia", grupo: "Rendimiento y juegos", nombre: "Plan de energía de alto rendimiento", que: "El procesador no baja de ritmo para ahorrar. Se nota poco en un PC de mesa; gasta más luz y calienta más.", valores: &[Energia] },
@@ -87,6 +96,19 @@ pub const MEJORAS: &[Mejora] = &[
     Mejora { id: "equipo", grupo: "Más cómodo", nombre: "El Explorador empieza en «Este equipo»", que: "Verás tus discos nada más abrirlo, en vez de la página de inicio.", valores: &[Registro(AVANZADO, "LaunchTo", 1, None)] },
     Mejora { id: "ocultos", grupo: "Más cómodo", nombre: "Ver los archivos ocultos", que: "Salen un poco más claros. Útil para encontrar carpetas de juegos y programas.", valores: &[Registro(AVANZADO, "Hidden", 1, Some(2))] },
     Mejora { id: "recientes", grupo: "Más cómodo", nombre: "No recordar los archivos que abres", que: "Inicio y las carpetas dejan de enseñar tus archivos recientes.", valores: &[Registro(AVANZADO, "Start_TrackDocs", 0, Some(1))] },
+    Mejora { id: "internet", grupo: "Piden permiso de administrador", nombre: "Inicio sin resultados de internet", que: "Al buscar en Inicio salen solo tus programas y archivos, sin Bing. Se nota al reiniciar el PC.", valores: &[Norma(false, "Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableSearchBoxSuggestions", 1)] },
+    Mejora { id: "widgets", grupo: "Piden permiso de administrador", nombre: "Sin widgets", que: "Quita el panel del tiempo y las noticias, y deja de gastar memoria. Se nota al reiniciar el PC.", valores: &[Norma(true, "SOFTWARE\\Policies\\Microsoft\\Dsh", "AllowNewsAndInterests", 0)] },
+    Mejora { id: "hibernar", grupo: "Piden permiso de administrador", nombre: "Sin hibernación", que: "Libera varios gigas del disco. No podrás hibernar y el PC puede tardar algo más en encender. En un portátil, mejor déjala.", valores: &[Hibernar] },
+    Mejora { id: "s-diag", grupo: SERVICIOS, nombre: "Datos de uso para Microsoft", que: "Manda a Microsoft cómo usas Windows. Es el que más trabaja de todos. Si estás en el programa Insider, déjalo encendido.", valores: &[Servicio("DiagTrack", 2)] },
+    Mejora { id: "s-mapas", grupo: SERVICIOS, nombre: "Mapas sin conexión", que: "Actualiza los mapas descargados. Sin ellos no hace nada.", valores: &[Servicio("MapsBroker", 2)] },
+    Mejora { id: "s-vinculos", grupo: SERVICIOS, nombre: "Seguir archivos movidos", que: "Arregla accesos directos cuando mueves un archivo entre discos o equipos de una red.", valores: &[Servicio("TrkWks", 2)] },
+    Mejora { id: "s-errores", grupo: SERVICIOS, nombre: "Informes de errores", que: "Avisa a Microsoft cuando un programa falla.", valores: &[Servicio("WerSvc", 3)] },
+    Mejora { id: "s-fax", grupo: SERVICIOS, nombre: "Fax", que: "Para enviar y recibir faxes.", valores: &[Servicio("Fax", 3)] },
+    Mejora { id: "s-tienda", grupo: SERVICIOS, nombre: "Modo de tienda", que: "Para los PC de exposición de las tiendas.", valores: &[Servicio("RetailDemo", 3)] },
+    Mejora { id: "s-media", grupo: SERVICIOS, nombre: "Compartir música y vídeo", que: "Comparte la biblioteca del antiguo Reproductor de Windows Media con otros aparatos de casa.", valores: &[Servicio("WMPNetworkSvc", 3)] },
+    Mejora { id: "s-nfc", grupo: SERVICIOS, nombre: "Pagos acercando el PC", que: "Para pagar con el chip NFC, que casi ningún PC tiene.", valores: &[Servicio("SEMgrSvc", 3)] },
+    Mejora { id: "s-iscsi", grupo: SERVICIOS, nombre: "Discos de empresa por red", que: "Conecta discos iSCSI, que solo se ven en empresas.", valores: &[Servicio("MSiSCSI", 3)] },
+    Mejora { id: "s-carpetas", grupo: SERVICIOS, nombre: "Carpetas de trabajo", que: "Sincroniza archivos con el servidor de una empresa.", valores: &[Servicio("workfolderssvc", 3)] },
 ];
 
 const EQUILIBRADO: GUID = GUID::from_u128(0x381b4222_f694_41f0_9685_ff5bb260df2e);
@@ -99,6 +121,51 @@ fn numero(g: &GUID) -> String {
 
 fn mal(e: u32) -> Fallo {
     if e == 5 { Fallo::Otro(tr("Quien administra este equipo no deja cambiarlo.").into()) } else { Fallo::Otro(trf("Windows no ha dejado cambiarlo (error {}).", &[&e])) }
+}
+
+const ENERGIA: &str = "SYSTEM\\CurrentControlSet\\Control\\Power";
+
+fn entero(raiz: HKEY, ruta: &str, nombre: &str) -> Result<Option<String>, Fallo> {
+    let (mut x, mut n) = (0u32, 4);
+    match unsafe { RegGetValueW(raiz, ancha(ruta).as_ptr(), ancha(nombre).as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut x).cast(), &mut n) } {
+        0 => Ok(Some(x.to_string())),
+        ERROR_FILE_NOT_FOUND => Ok(None),
+        e => Err(mal(e)),
+    }
+}
+
+fn poner_entero(raiz: HKEY, ruta: &str, nombre: &str, x: Option<u32>) -> u32 {
+    let (r, n) = (ancha(ruta), ancha(nombre));
+    match x {
+        Some(x) => unsafe { RegSetKeyValueW(raiz, r.as_ptr(), n.as_ptr(), REG_DWORD, (&raw const x).cast(), 4) },
+        None => match unsafe { RegDeleteKeyValueW(raiz, r.as_ptr(), n.as_ptr()) } {
+            ERROR_FILE_NOT_FOUND => 0,
+            e => e,
+        },
+    }
+}
+
+/// El identificador del usuario: la copia con permiso puede ser de otra cuenta y su registro no es el mismo.
+fn quien_soy() -> Result<String, Fallo> {
+    use windows_sys::Win32::Security::{Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut t = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t) == 0 {
+            return Err(Fallo::ultimo());
+        }
+        let (mut b, mut n) = ([0u64; 32], 0);
+        let si = GetTokenInformation(t, TokenUser, b.as_mut_ptr().cast(), size_of_val(&b) as u32, &mut n);
+        windows_sys::Win32::Foundation::CloseHandle(t);
+        let mut p = std::ptr::null_mut();
+        if si == 0 || ConvertSidToStringSidW((*b.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut p) == 0 {
+            return Err(Fallo::ultimo());
+        }
+        let l = (0..).take_while(|i| *p.add(*i) != 0).count();
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, l));
+        LocalFree(p.cast());
+        Ok(s)
+    }
 }
 
 fn teclas() -> Result<STICKYKEYS, Fallo> {
@@ -143,14 +210,14 @@ impl Valor {
         let bien = |x: i32| if x == 0 { Err(Fallo::ultimo()) } else { Ok(()) };
         unsafe {
             Ok(Some(match self {
-                Registro(ruta, nombre, ..) => {
-                    let (mut x, mut n) = (0u32, 4);
-                    match RegGetValueW(HKEY_CURRENT_USER, ancha(ruta).as_ptr(), ancha(nombre).as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut x).cast(), &mut n) {
-                        0 => x.to_string(),
-                        ERROR_FILE_NOT_FOUND => return Ok(None),
-                        e => return Err(mal(e)),
-                    }
-                }
+                Registro(ruta, nombre, ..) => return entero(HKEY_CURRENT_USER, ruta, nombre),
+                Norma(todos, ruta, nombre, _) => return entero(if todos { HKEY_LOCAL_MACHINE } else { HKEY_CURRENT_USER }, ruta, nombre),
+                // Sin él no hay nada que apagar.
+                Servicio(id, _) => return entero(HKEY_LOCAL_MACHINE, &format!("SYSTEM\\CurrentControlSet\\Services\\{id}"), "Start")?.map(Some).ok_or(Fallo::YaNoEsta),
+                Hibernar => match entero(HKEY_LOCAL_MACHINE, ENERGIA, "HibernateEnabled")? {
+                    None => return entero(HKEY_LOCAL_MACHINE, ENERGIA, "HibernateEnabledDefault"),
+                    x => return Ok(x),
+                },
                 Raton => {
                     let mut m = [0i32; 3];
                     bien(SystemParametersInfoW(SPI_GETMOUSE, 0, m.as_mut_ptr().cast(), 0))?;
@@ -206,6 +273,9 @@ impl Valor {
             Teclado => ahora.as_deref() == Some("0,31"),
             JuegosEnVentana(_) => ahora.as_deref() == Some("1"),
             MenuDeAntes(_) => ahora.as_deref() == Some(""),
+            Norma(.., quiero) => ahora.as_ref().and_then(|x| x.parse().ok()) == Some(quiero),
+            Hibernar => ahora.as_deref() == Some("0"),
+            Servicio(..) => ahora.as_deref() == Some("4"),
         }
     }
 
@@ -220,6 +290,9 @@ impl Valor {
             Teclado => "0,31".into(),
             JuegosEnVentana(_) => "1".into(),
             MenuDeAntes(_) => String::new(),
+            Norma(.., q) => q.to_string(),
+            Hibernar => "0".into(),
+            Servicio(..) => "4".into(),
         })
     }
 
@@ -234,7 +307,9 @@ impl Valor {
             Menus => Some("400".into()),
             Teclado => Some("1,31".into()),
             JuegosEnVentana(_) => Some("0".into()),
-            MenuDeAntes(_) => None,
+            MenuDeAntes(_) | Norma(..) => None,
+            Hibernar => Some("1".into()),
+            Servicio(_, f) => Some(f.to_string()),
         }
     }
 
@@ -244,17 +319,8 @@ impl Valor {
         let bien = |x: i32| if x == 0 { Err(Fallo::ultimo()) } else { Ok(()) };
         unsafe {
             if let Registro(ruta, nombre, ..) = self {
-                let (r, n) = (ancha(ruta), ancha(nombre));
-                let e = match x {
-                    Some(x) => {
-                        let x: u32 = x.parse().map_err(|_| raro())?;
-                        RegSetKeyValueW(HKEY_CURRENT_USER, r.as_ptr(), n.as_ptr(), REG_DWORD, (&raw const x).cast(), 4)
-                    }
-                    None => match RegDeleteKeyValueW(HKEY_CURRENT_USER, r.as_ptr(), n.as_ptr()) {
-                        ERROR_FILE_NOT_FOUND => 0,
-                        e => e,
-                    },
-                };
+                let x = x.as_ref().map(|x| x.parse()).transpose().map_err(|_| raro())?;
+                let e = poner_entero(HKEY_CURRENT_USER, ruta, nombre, x);
                 return if e == 0 { Ok(()) } else { Err(mal(e)) };
             }
             match self {
@@ -272,6 +338,7 @@ impl Valor {
                     RegDeleteKeyW(HKEY_CURRENT_USER, ancha(r).as_ptr());
                     return if e == 0 || e == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(mal(e)) };
                 }
+                Norma(..) | Hibernar | Servicio(..) => return Err(Fallo::SinPermiso),
                 _ => {}
             }
             let x = x.as_ref().ok_or_else(raro)?;
@@ -307,6 +374,109 @@ impl Valor {
     }
 }
 
+impl Valor {
+    fn pide_permiso(self) -> bool {
+        matches!(self, Norma(..) | Hibernar | Servicio(..))
+    }
+
+    /// Lo único que hace la copia con permiso.
+    fn poner_con_permiso(self, sid: &str, x: Option<u32>) -> Result<(), Fallo> {
+        match self {
+            Norma(todos, ruta, nombre, _) => match if todos { poner_entero(HKEY_LOCAL_MACHINE, ruta, nombre, x) } else { poner_entero(HKEY_USERS, &format!("{sid}\\{ruta}"), nombre, x) } {
+                0 => Ok(()),
+                e => Err(Fallo::de(e)),
+            },
+            Hibernar => {
+                use std::os::windows::process::CommandExt;
+                let s = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default()).join("System32\\powercfg.exe");
+                let e = std::process::Command::new(s).args(["/hibernate", if x == Some(0) { "off" } else { "on" }]).creation_flags(0x0800_0000).status();
+                if e.is_ok_and(|e| e.success()) { Ok(()) } else { Err(Fallo::Otro(String::new())) }
+            }
+            Servicio(id, _) => crate::servicios::arranque(id, x.ok_or(Fallo::YaNoEsta)?),
+            _ => Err(Fallo::YaNoEsta),
+        }
+    }
+}
+
+/// Órdenes para la copia con permiso: `id=valor`, y `id=-` para borrarlo. Solo acepta mejoras de la lista que pidan permiso.
+pub fn atender(sid: &str, v: &[&str]) -> Result<(), Fallo> {
+    if !sid.starts_with("S-1-") || !sid[4..].bytes().all(|c| c.is_ascii_digit() || c == b'-') || v.is_empty() {
+        return Err(Fallo::YaNoEsta);
+    }
+    let v = v.iter().map(|o| {
+        let (id, x) = o.split_once('=')?;
+        let m = MEJORAS.iter().find(|m| m.id == id && m.pide_permiso())?;
+        Some((m.valores[0], if x == "-" { None } else { Some(x.parse().ok()?) }))
+    });
+    // Primero se entienden todas; si una no, no se hace ninguna.
+    v.collect::<Option<Vec<_>>>().ok_or(Fallo::YaNoEsta)?.into_iter().try_for_each(|(v, x)| v.poner_con_permiso(sid, x))
+}
+
+/// Enciende o apaga las que piden permiso. Windows pregunta una sola vez para todas.
+fn con_permiso(que: &[(&Mejora, bool)], r: &Path, pedir: impl FnOnce(&[&str]) -> Result<(), Fallo>) -> Result<(), Fallo> {
+    let _turno = TURNO.lock().unwrap_or_else(|e| e.into_inner());
+    let antes = apuntes(r)?;
+    let mut luego = antes.clone();
+    let mut args = vec!["mejoras".to_string(), quien_soy()?];
+    for (m, si) in que {
+        let ahora = m.valores[0].leer()?;
+        let nuevo = if *si {
+            luego.entry(m.id.into()).or_insert_with(|| vec![ahora.clone()]);
+            m.valores[0].quiero(&ahora)
+        } else {
+            luego.remove(m.id).and_then(|x| x.into_iter().next()).unwrap_or_else(|| m.valores[0].fabrica())
+        };
+        args.push(format!("{}={}", m.id, nuevo.as_deref().unwrap_or("-")));
+    }
+    // Al encender se apunta antes; al apagar, el apunte se borra solo si ha salido bien.
+    if que.iter().any(|(_, si)| *si) {
+        guardar(r, &luego)?;
+    }
+    match pedir(&args.iter().map(|x| x.as_str()).collect::<Vec<_>>()) {
+        Ok(()) => guardar(r, &luego),
+        Err(e) => {
+            // Puede haberse quedado a medias: lo que no haya cambiado conserva su apunte de antes.
+            for (m, si) in que {
+                if m.puesta() != Some(*si) {
+                    match antes.get(m.id) {
+                        Some(x) => _ = luego.insert(m.id.into(), x.clone()),
+                        None => _ = luego.remove(m.id),
+                    }
+                }
+            }
+            guardar(r, &luego)?;
+            Err(e)
+        }
+    }
+}
+
+pub fn cambiar_con_permiso(id: &str, si: bool) -> Result<(), Fallo> {
+    let m = MEJORAS.iter().find(|m| m.id == id && m.pide_permiso()).ok_or(Fallo::YaNoEsta)?;
+    con_permiso(&[(m, si)], &libreta(), crate::acciones::con_permiso)?;
+    refrescar();
+    Ok(())
+}
+
+pub fn encender_con_permiso(grupo: &str) -> Result<(), Fallo> {
+    let v: Vec<_> = MEJORAS.iter().filter(|m| m.grupo == grupo && m.pide_permiso() && m.puesta() == Some(false)).map(|m| (m, true)).collect();
+    if !v.is_empty() {
+        con_permiso(&v, &libreta(), crate::acciones::con_permiso)?;
+        refrescar();
+    }
+    Ok(())
+}
+
+/// Las que `deshacer` no puede devolver sola.
+pub fn deshacer_con_permiso() -> Result<(), Fallo> {
+    let a = apuntes(&libreta())?;
+    let v: Vec<_> = MEJORAS.iter().filter(|m| m.pide_permiso() && a.contains_key(m.id)).map(|m| (m, false)).collect();
+    if !v.is_empty() {
+        con_permiso(&v, &libreta(), crate::acciones::con_permiso)?;
+        refrescar();
+    }
+    Ok(())
+}
+
 type Apuntes = BTreeMap<String, Vec<Option<String>>>;
 static TURNO: Mutex<()> = Mutex::new(());
 
@@ -329,7 +499,14 @@ impl Mejora {
         self.valores.iter().map(|v| v.leer().ok().map(|x| v.puesta(&x))).try_fold(true, |a, b| Some(a & b?))
     }
 
+    pub fn pide_permiso(&self) -> bool {
+        self.valores.iter().any(|v| v.pide_permiso())
+    }
+
     fn cambiar(&self, si: bool, r: &Path) -> Result<(), Fallo> {
+        if self.pide_permiso() {
+            return Err(Fallo::SinPermiso);
+        }
         let _turno = TURNO.lock().unwrap_or_else(|e| e.into_inner());
         let mut a = apuntes(r)?;
         let ahora = self.valores.iter().map(|v| v.leer()).collect::<Result<Vec<_>, _>>()?;
@@ -387,14 +564,15 @@ pub fn cambiadas() -> usize {
     apuntes(&libreta()).map_or(0, |a| a.len())
 }
 
-/// Deja como estaba todo lo que ha cambiado este programa, y nada más.
+/// Deja como estaba todo lo que ha cambiado este programa, y nada más. `SinPermiso` si queda alguna que lo pide.
 pub fn deshacer() -> Result<(), Fallo> {
     let mut mal = None;
     for id in apuntes(&libreta())?.keys() {
         if let Some(m) = MEJORAS.iter().find(|m| m.id == id)
             && let Err(e) = m.cambiar(false, &libreta())
         {
-            mal = mal.or(Some(e));
+            // Un fallo de verdad pesa más que el permiso que falta.
+            mal = mal.filter(|m| *m != Fallo::SinPermiso).or(Some(e));
         }
     }
     refrescar();
@@ -416,6 +594,50 @@ mod pruebas {
         assert_eq!(con_trozo(t, VENTANA, Some("1")), "VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;");
         assert_eq!(con_trozo(t, VENTANA, None), "VRROptimizeEnable=0;");
         assert_eq!(con_trozo("", VENTANA, Some("1")), "SwapEffectUpgradeEnable=1;");
+    }
+
+    #[test]
+    fn las_de_administrador() {
+        for m in MEJORAS.iter().filter(|m| m.pide_permiso()) {
+            assert_eq!(m.valores.len(), 1, "{}: el permiso lleva un valor por mejora", m.id);
+        }
+        for m in MEJORAS.iter().filter(|m| m.grupo == SERVICIOS) {
+            let Servicio(id, f) = m.valores[0] else { panic!("{}", m.id) };
+            assert!(!crate::servicios::intocable(id) && (2..4).contains(&f));
+        }
+        assert_eq!(crate::servicios::arranque("windefend", 4), Err(Fallo::YaNoEsta));
+        assert_eq!(crate::servicios::arranque("Fax", 0), Err(Fallo::YaNoEsta));
+        // Lo que no se entiende entero no se hace.
+        let yo = quien_soy().unwrap();
+        assert!(yo.starts_with("S-1-"));
+        for v in [&["widgets=x"][..], &["s-fax=4", "s-nada=4"], &["oscuro=0"], &["widgets"], &[]] {
+            assert_eq!(atender(&yo, v), Err(Fallo::YaNoEsta), "{v:?}");
+        }
+        assert_eq!(atender("S-1-5\\Software", &["internet=1"]), Err(Fallo::YaNoEsta));
+
+        const N: Valor = Norma(false, "Software\\AdminTareasPruebaNorma", "x", 1);
+        let m = Mejora { id: "n", grupo: "", nombre: "", que: "", valores: &[N] };
+        let f = std::env::temp_dir().join(format!("mejoras-norma-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&f);
+        assert_eq!(m.cambiar(true, &f), Err(Fallo::SinPermiso));
+        // Hace de copia con permiso.
+        let copia = |a: &[&str]| N.poner_con_permiso(a[1], a[2].strip_prefix("n=").unwrap().parse().ok());
+        assert_eq!(con_permiso(&[(&m, true)], &f, |_| Err(Fallo::Cancelado)), Err(Fallo::Cancelado));
+        assert!(apuntes(&f).unwrap().is_empty() && m.puesta() == Some(false));
+        con_permiso(&[(&m, true)], &f, copia).unwrap();
+        assert_eq!((m.puesta(), apuntes(&f).unwrap()["n"].clone()), (Some(true), vec![None]));
+        assert_eq!(con_permiso(&[(&m, false)], &f, |_| Err(Fallo::Cancelado)), Err(Fallo::Cancelado));
+        assert!(apuntes(&f).unwrap().contains_key("n"));
+        // A medias: una cambia y la otra no. La que cambió conserva cómo estaba.
+        const O: Valor = Norma(false, "Software\\AdminTareasPruebaNorma", "y", 1);
+        let o = Mejora { id: "o", grupo: "", nombre: "", que: "", valores: &[O] };
+        con_permiso(&[(&m, false)], &f, copia).unwrap();
+        assert!(con_permiso(&[(&m, true), (&o, true)], &f, |a| copia(a).and(Err(Fallo::YaNoEsta))).is_err());
+        assert_eq!(apuntes(&f).unwrap().keys().collect::<Vec<_>>(), ["n"]);
+        con_permiso(&[(&m, false)], &f, copia).unwrap();
+        assert_eq!((N.leer().unwrap(), apuntes(&f).unwrap().len()), (None, 0));
+        std::fs::remove_file(&f).unwrap();
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, ancha("Software\\AdminTareasPruebaNorma").as_ptr()) };
     }
 
     #[test]
@@ -475,7 +697,7 @@ mod pruebas {
     fn se_leen_las_de_verdad() {
         for m in MEJORAS {
             println!("{}: {:?} {:?}", m.id, m.puesta(), m.valores.iter().map(|v| v.leer().ok().flatten()).collect::<Vec<_>>());
-            assert!(m.puesta().is_some() || m.id == "energia", "{}", m.id);
+            assert!(m.puesta().is_some() || m.id == "energia" || m.grupo == SERVICIOS, "{}", m.id);
             assert_eq!(MEJORAS.iter().filter(|x| x.id == m.id).count(), 1);
             for v in m.valores {
                 assert!(v.puesta(&v.quiero(&v.leer().unwrap_or(Some("510".into())))), "{}", m.id);

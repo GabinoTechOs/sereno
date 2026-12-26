@@ -143,6 +143,28 @@ fn cambiar(id: &str, permiso: u32, pedir: impl Fn(SC_HANDLE) -> i32, meta: u32) 
     Err(Fallo::Otro(tr("El servicio está tardando mucho en contestar.").into()))
 }
 
+/// Cómo arranca un servicio (2 solo, 3 cuando hace falta, 4 nunca) y, de paso, lo para o lo pone en marcha.
+pub fn arranque(id: &str, tipo: u32) -> Result<(), Fallo> {
+    if intocable(id) || !(SERVICE_AUTO_START..=SERVICE_DISABLED).contains(&tipo) {
+        return Err(Fallo::YaNoEsta);
+    }
+    let g = gestor(SC_MANAGER_CONNECT).ok_or_else(Fallo::ultimo)?;
+    unsafe {
+        let s = Llave(OpenServiceW(g.0, ancha(id).as_ptr(), SERVICE_CHANGE_CONFIG | SERVICE_START | SERVICE_STOP));
+        let nada = std::ptr::null();
+        if s.0.is_null() || ChangeServiceConfigW(s.0, SERVICE_NO_CHANGE, tipo, SERVICE_NO_CHANGE, nada, nada, std::ptr::null_mut(), nada, nada, nada, nada) == 0 {
+            return Err(Fallo::ultimo());
+        }
+        // Si ahora mismo no puede, lo hará al reiniciar.
+        match tipo {
+            SERVICE_DISABLED => _ = ControlService(s.0, SERVICE_CONTROL_STOP, &mut std::mem::zeroed()),
+            SERVICE_AUTO_START => _ = StartServiceW(s.0, 0, std::ptr::null()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 pub fn iniciar(id: &str) -> Result<(), Fallo> {
     cambiar(id, SERVICE_START, |s| unsafe { StartServiceW(s, 0, std::ptr::null()) }, SERVICE_RUNNING)
 }
