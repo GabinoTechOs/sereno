@@ -25,6 +25,14 @@ enum Valor {
     TeclasFijas,
     Animaciones,
     Energia,
+    /// Milisegundos que tarda en salir un menú.
+    Menus,
+    /// Espera y rapidez con que se repite una tecla pulsada.
+    Teclado,
+    /// Juegos en ventana. Es un trozo de un texto con más cosas: solo se lee y se escribe ese trozo.
+    JuegosEnVentana(&'static str),
+    /// El menú del botón derecho de siempre: una clave vacía tapa el nuevo.
+    MenuDeAntes(&'static str),
 }
 use Valor::*;
 
@@ -37,6 +45,10 @@ pub struct Mejora {
 }
 
 const CDM: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager";
+const DIRECTX: &str = "Software\\Microsoft\\DirectX\\UserGpuPreferences";
+const GLOBAL: &str = "DirectXUserGlobalSettings";
+const VENTANA: &str = "SwapEffectUpgradeEnable";
+const MENU: &str = "Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 const AVANZADO: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
 
 pub const MEJORAS: &[Mejora] = &[
@@ -44,8 +56,11 @@ pub const MEJORAS: &[Mejora] = &[
     Mejora { id: "grabacion", grupo: "Rendimiento y juegos", nombre: "No grabar los juegos con Xbox", que: "Quita trabajo a la gráfica mientras juegas. No podrás grabar partidas con Windows + G.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", 0, Some(1)), Registro("System\\GameConfigStore", "GameDVR_Enabled", 0, Some(1))] },
     Mejora { id: "raton", grupo: "Rendimiento y juegos", nombre: "Ratón sin aceleración", que: "El puntero recorre siempre lo mismo que tu mano. Ayuda a apuntar en juegos; al principio se siente distinto.", valores: &[Raton] },
     Mejora { id: "teclas", grupo: "Rendimiento y juegos", nombre: "Que pulsar Mayús 5 veces no interrumpa", que: "Quita el aviso de las teclas especiales que salta en mitad de una partida.", valores: &[TeclasFijas] },
+    Mejora { id: "ventana", grupo: "Rendimiento y juegos", nombre: "Juegos en ventana más fluidos", que: "Menos retraso en los juegos que no van a pantalla completa. Se nota al abrir el juego otra vez.", valores: &[JuegosEnVentana(DIRECTX)] },
     Mejora { id: "transparencia", grupo: "Más ligero", nombre: "Sin transparencias", que: "La gráfica trabaja un poco menos. Se nota sobre todo en equipos modestos.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "EnableTransparency", 0, Some(1))] },
     Mejora { id: "animaciones", grupo: "Más ligero", nombre: "Sin animaciones", que: "Menús y ventanas aparecen al momento. El PC no va más rápido, pero lo parece.", valores: &[Animaciones] },
+    Mejora { id: "menus", grupo: "Más ligero", nombre: "Menús sin espera", que: "Windows espera un poco antes de abrir cada submenú. Así salen casi al momento.", valores: &[Menus] },
+    Mejora { id: "repetir", grupo: "Más ligero", nombre: "Teclas que responden antes", que: "Al dejar pulsada una tecla, por ejemplo Borrar, empieza a repetirse antes.", valores: &[Teclado] },
     Mejora { id: "sugerencias", grupo: "Menos anuncios", nombre: "Sin sugerencias ni programas recomendados", que: "Windows deja de proponerte aplicaciones en Inicio, en Configuración y en las notificaciones.", valores: &[
         Registro(CDM, "SilentInstalledAppsEnabled", 0, Some(1)),
         Registro(CDM, "SystemPaneSuggestionsEnabled", 0, Some(1)),
@@ -57,9 +72,21 @@ pub const MEJORAS: &[Mejora] = &[
         Registro(CDM, "SubscribedContent-353696Enabled", 0, Some(1)),
         Registro(AVANZADO, "Start_IrisRecommendations", 0, Some(1)),
     ] },
+    Mejora { id: "terminar", grupo: "Menos anuncios", nombre: "Sin «Termina de configurar tu PC»", que: "Quita la pantalla que aparece a veces al encender para ofrecerte servicios de Microsoft.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0, Some(1))] },
+    Mejora { id: "explorador", grupo: "Menos anuncios", nombre: "Sin anuncios en el Explorador", que: "Las carpetas dejan de recomendarte OneDrive y otros servicios.", valores: &[Registro(AVANZADO, "ShowSyncProviderNotifications", 0, Some(1))] },
+    Mejora { id: "bloqueo", grupo: "Menos anuncios", nombre: "Sin consejos en la pantalla de bloqueo", que: "Quita los textos y sugerencias que Windows pone encima de la foto.", valores: &[Registro(CDM, "RotatingLockScreenOverlayEnabled", 0, Some(1)), Registro(CDM, "SubscribedContent-338387Enabled", 0, Some(1))] },
+    Mejora { id: "buscador", grupo: "Menos anuncios", nombre: "Buscador sin dibujos ni noticias", que: "Quita los dibujos del día y los temas de moda del cuadro de búsqueda.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", "IsDynamicSearchBoxEnabled", 0, Some(1))] },
     Mejora { id: "publicidad", grupo: "Menos anuncios", nombre: "Sin identificador de publicidad", que: "Las aplicaciones no pueden usar tu número de publicidad para seguirte de una a otra.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0, Some(1))] },
+    Mejora { id: "oscuro", grupo: "Aspecto", nombre: "Windows en oscuro", que: "Barra, menús y aplicaciones en tonos oscuros. Descansa la vista de noche.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 0, Some(1)), Registro("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "SystemUsesLightTheme", 0, Some(1))] },
+    Mejora { id: "izquierda", grupo: "Aspecto", nombre: "Inicio a la izquierda", que: "El botón Inicio y los iconos vuelven a la esquina, como en Windows 10.", valores: &[Registro(AVANZADO, "TaskbarAl", 0, Some(1))] },
+    Mejora { id: "limpia", grupo: "Aspecto", nombre: "Barra de tareas limpia", que: "Esconde el cuadro de búsqueda y el botón de vista de tareas. Para buscar, abre Inicio y escribe.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\Search", "SearchboxTaskbarMode", 0, Some(2)), Registro(AVANZADO, "ShowTaskViewButton", 0, Some(1))] },
+    Mejora { id: "segundos", grupo: "Aspecto", nombre: "Reloj con segundos", que: "El reloj de la barra también cuenta los segundos.", valores: &[Registro(AVANZADO, "ShowSecondsInSystemClock", 1, None)] },
     Mejora { id: "finalizar", grupo: "Más cómodo", nombre: "«Finalizar tarea» en la barra de Windows", que: "Clic derecho en un programa de la barra para cerrarlo si se cuelga.", valores: &[Registro("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced\\TaskbarDeveloperSettings", "TaskbarEndTask", 1, None)] },
     Mejora { id: "extensiones", grupo: "Más cómodo", nombre: "Ver cómo acaba el nombre de los archivos", que: "Verás «foto.jpg.exe» en vez de «foto.jpg»: así se descubren muchos engaños.", valores: &[Registro(AVANZADO, "HideFileExt", 0, Some(1))] },
+    Mejora { id: "menu", grupo: "Más cómodo", nombre: "Menú del botón derecho completo", que: "Todas las opciones a la primera, sin «Mostrar más opciones». Se nota al reiniciar el PC.", valores: &[MenuDeAntes(MENU)] },
+    Mejora { id: "equipo", grupo: "Más cómodo", nombre: "El Explorador empieza en «Este equipo»", que: "Verás tus discos nada más abrirlo, en vez de la página de inicio.", valores: &[Registro(AVANZADO, "LaunchTo", 1, None)] },
+    Mejora { id: "ocultos", grupo: "Más cómodo", nombre: "Ver los archivos ocultos", que: "Salen un poco más claros. Útil para encontrar carpetas de juegos y programas.", valores: &[Registro(AVANZADO, "Hidden", 1, Some(2))] },
+    Mejora { id: "recientes", grupo: "Más cómodo", nombre: "No recordar los archivos que abres", que: "Inicio y las carpetas dejan de enseñar tus archivos recientes.", valores: &[Registro(AVANZADO, "Start_TrackDocs", 0, Some(1))] },
 ];
 
 const EQUILIBRADO: GUID = GUID::from_u128(0x381b4222_f694_41f0_9685_ff5bb260df2e);
@@ -77,6 +104,38 @@ fn mal(e: u32) -> Fallo {
 fn teclas() -> Result<STICKYKEYS, Fallo> {
     let mut s = STICKYKEYS { cbSize: 8, dwFlags: 0 };
     if unsafe { SystemParametersInfoW(SPI_GETSTICKYKEYS, 8, (&raw mut s).cast(), 0) } == 0 { Err(Fallo::ultimo()) } else { Ok(s) }
+}
+
+/// Un texto del registro del usuario; `None` si no existe.
+fn texto(ruta: &str, nombre: &str) -> Result<Option<String>, Fallo> {
+    let (r, n) = (ancha(ruta), ancha(nombre));
+    let mut b = vec![0u16; 2048];
+    let mut l = b.len() as u32 * 2;
+    match unsafe { RegGetValueW(HKEY_CURRENT_USER, r.as_ptr(), n.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), b.as_mut_ptr().cast(), &mut l) } {
+        0 => Ok(Some(String::from_utf16_lossy(&b[..l as usize / 2]).trim_end_matches('\0').into())),
+        ERROR_FILE_NOT_FOUND => Ok(None),
+        e => Err(mal(e)),
+    }
+}
+
+fn poner_texto(ruta: &str, nombre: &str, x: &str) -> Result<(), Fallo> {
+    let v = ancha(x);
+    match unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ancha(ruta).as_ptr(), ancha(nombre).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) } {
+        0 => Ok(()),
+        e => Err(mal(e)),
+    }
+}
+
+/// De «A=1;B=0;», lo que vale A.
+fn trozo(t: &str, nombre: &str) -> Option<String> {
+    t.split(';').find_map(|x| x.split_once('=').filter(|x| x.0 == nombre)).map(|x| x.1.into())
+}
+
+/// Cambia o quita solo ese trozo y deja los demás como están.
+fn con_trozo(t: &str, nombre: &str, x: Option<&str>) -> String {
+    let mut v: Vec<String> = t.split(';').filter(|p| !p.is_empty() && p.split_once('=').is_none_or(|p| p.0 != nombre)).map(String::from).collect();
+    v.extend(x.map(|x| format!("{nombre}={x}")));
+    v.into_iter().map(|p| p + ";").collect()
 }
 
 impl Valor {
@@ -103,6 +162,19 @@ impl Valor {
                     bien(SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut x).cast(), 0))?;
                     x.to_string()
                 }
+                Menus => {
+                    let mut x = 0u32;
+                    bien(SystemParametersInfoW(SPI_GETMENUSHOWDELAY, 0, (&raw mut x).cast(), 0))?;
+                    x.to_string()
+                }
+                Teclado => {
+                    let (mut espera, mut rapidez) = (0u32, 0u32);
+                    bien(SystemParametersInfoW(SPI_GETKEYBOARDDELAY, 0, (&raw mut espera).cast(), 0))?;
+                    bien(SystemParametersInfoW(SPI_GETKEYBOARDSPEED, 0, (&raw mut rapidez).cast(), 0))?;
+                    format!("{espera},{rapidez}")
+                }
+                JuegosEnVentana(r) => return Ok(texto(r, GLOBAL)?.and_then(|t| trozo(&t, VENTANA))),
+                MenuDeAntes(r) => return texto(&format!("{r}\\InprocServer32"), ""),
                 Energia => {
                     let mut nada = 0u32;
                     let e = PowerReadFriendlyName(std::ptr::null_mut(), &ALTO, std::ptr::null(), std::ptr::null(), std::ptr::null_mut(), &mut nada);
@@ -130,6 +202,10 @@ impl Valor {
             TeclasFijas => ahora.as_ref().and_then(|x| x.parse::<u32>().ok()).is_some_and(|x| x & SKF_HOTKEYACTIVE == 0),
             Animaciones => ahora.as_deref() == Some("0"),
             Energia => *ahora == Some(numero(&ALTO)),
+            Menus => ahora.as_ref().and_then(|x| x.parse::<u32>().ok()).is_some_and(|x| x <= 50),
+            Teclado => ahora.as_deref() == Some("0,31"),
+            JuegosEnVentana(_) => ahora.as_deref() == Some("1"),
+            MenuDeAntes(_) => ahora.as_deref() == Some(""),
         }
     }
 
@@ -140,6 +216,10 @@ impl Valor {
             TeclasFijas => (ahora.as_ref()?.parse::<u32>().ok()? & !SKF_HOTKEYACTIVE).to_string(),
             Animaciones => "0".into(),
             Energia => numero(&ALTO),
+            Menus => "50".into(),
+            Teclado => "0,31".into(),
+            JuegosEnVentana(_) => "1".into(),
+            MenuDeAntes(_) => String::new(),
         })
     }
 
@@ -151,6 +231,10 @@ impl Valor {
             TeclasFijas => Some("510".into()),
             Animaciones => Some("1".into()),
             Energia => Some(numero(&EQUILIBRADO)),
+            Menus => Some("400".into()),
+            Teclado => Some("1,31".into()),
+            JuegosEnVentana(_) => Some("0".into()),
+            MenuDeAntes(_) => None,
         }
     }
 
@@ -173,8 +257,31 @@ impl Valor {
                 };
                 return if e == 0 { Ok(()) } else { Err(mal(e)) };
             }
+            match self {
+                JuegosEnVentana(r) => {
+                    let t = con_trozo(&texto(r, GLOBAL)?.unwrap_or_default(), VENTANA, x.as_deref());
+                    return poner_texto(r, GLOBAL, &t);
+                }
+                MenuDeAntes(r) => {
+                    let dentro = format!("{r}\\InprocServer32");
+                    if let Some(x) = x {
+                        return poner_texto(&dentro, "", x);
+                    }
+                    let e = RegDeleteKeyW(HKEY_CURRENT_USER, ancha(&dentro).as_ptr());
+                    // La de fuera solo se va si no le queda nada más.
+                    RegDeleteKeyW(HKEY_CURRENT_USER, ancha(r).as_ptr());
+                    return if e == 0 || e == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(mal(e)) };
+                }
+                _ => {}
+            }
             let x = x.as_ref().ok_or_else(raro)?;
             match self {
+                Menus => bien(SystemParametersInfoW(SPI_SETMENUSHOWDELAY, x.parse().map_err(|_| raro())?, std::ptr::null_mut(), AVISAR)),
+                Teclado => {
+                    let (espera, rapidez) = x.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).ok_or_else(raro)?;
+                    bien(SystemParametersInfoW(SPI_SETKEYBOARDDELAY, espera, std::ptr::null_mut(), AVISAR))?;
+                    bien(SystemParametersInfoW(SPI_SETKEYBOARDSPEED, rapidez, std::ptr::null_mut(), AVISAR))
+                }
                 Raton => {
                     let mut m: Vec<i32> = x.split(',').filter_map(|x| x.parse().ok()).collect();
                     if m.len() != 3 {
@@ -267,6 +374,14 @@ pub fn cambiar(id: &str, si: bool) -> Result<(), Fallo> {
     Ok(())
 }
 
+/// Enciende las que falten de un grupo. Devuelve cuántas ha encendido.
+pub fn encender(grupo: &str) -> Result<usize, Fallo> {
+    let faltan: Vec<_> = MEJORAS.iter().filter(|m| m.grupo == grupo && m.puesta() == Some(false)).collect();
+    let r = faltan.iter().try_for_each(|m| m.cambiar(true, &libreta()));
+    refrescar();
+    r.map(|_| faltan.len())
+}
+
 /// Cuántas ha cambiado este programa.
 pub fn cambiadas() -> usize {
     apuntes(&libreta()).map_or(0, |a| a.len())
@@ -293,6 +408,38 @@ mod pruebas {
     const R: &str = "Software\\AdminTareasPrueba";
     const A: Valor = Registro(R, "habia", 0, Some(1));
     const B: Valor = Registro(R, "no_habia", 1, None);
+
+    #[test]
+    fn solo_su_trozo() {
+        let t = "VRROptimizeEnable=0;SwapEffectUpgradeEnable=0;";
+        assert_eq!((trozo(t, VENTANA), trozo("", VENTANA)), (Some("0".into()), None));
+        assert_eq!(con_trozo(t, VENTANA, Some("1")), "VRROptimizeEnable=0;SwapEffectUpgradeEnable=1;");
+        assert_eq!(con_trozo(t, VENTANA, None), "VRROptimizeEnable=0;");
+        assert_eq!(con_trozo("", VENTANA, Some("1")), "SwapEffectUpgradeEnable=1;");
+    }
+
+    #[test]
+    fn las_de_texto_vuelven() {
+        const D: &str = "Software\\AdminTareasPruebaTexto\\d";
+        const M: &str = "Software\\AdminTareasPruebaTexto\\m";
+        let f = std::env::temp_dir().join(format!("mejoras-texto-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&f);
+        let otra = "VRROptimizeEnable=0;";
+        poner_texto(D, GLOBAL, otra).unwrap();
+        let m = Mejora { id: "x", grupo: "", nombre: "", que: "", valores: &[JuegosEnVentana(D), MenuDeAntes(M)] };
+        assert_eq!(m.puesta(), Some(false));
+        m.cambiar(true, &f).unwrap();
+        assert_eq!(m.puesta(), Some(true));
+        assert_eq!(texto(D, GLOBAL).unwrap().unwrap(), format!("{otra}{VENTANA}=1;"));
+        m.cambiar(false, &f).unwrap();
+        assert_eq!(m.puesta(), Some(false));
+        assert_eq!(texto(D, GLOBAL).unwrap().unwrap(), otra);
+        // No queda ni la clave.
+        let mut k = std::ptr::null_mut();
+        assert_eq!(unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, ancha(M).as_ptr(), 0, KEY_READ, &mut k) }, ERROR_FILE_NOT_FOUND);
+        std::fs::remove_file(&f).unwrap();
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, ancha("Software\\AdminTareasPruebaTexto").as_ptr()) };
+    }
 
     #[test]
     fn vuelve_a_como_estaba() {
@@ -329,6 +476,7 @@ mod pruebas {
         for m in MEJORAS {
             println!("{}: {:?} {:?}", m.id, m.puesta(), m.valores.iter().map(|v| v.leer().ok().flatten()).collect::<Vec<_>>());
             assert!(m.puesta().is_some() || m.id == "energia", "{}", m.id);
+            assert_eq!(MEJORAS.iter().filter(|x| x.id == m.id).count(), 1);
             for v in m.valores {
                 assert!(v.puesta(&v.quiero(&v.leer().unwrap_or(Some("510".into())))), "{}", m.id);
                 assert!(!v.puesta(&v.fabrica()), "{}", m.id);

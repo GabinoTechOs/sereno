@@ -68,6 +68,8 @@ pub enum Orden {
     Inicio { nombre: String, sitio: inicio::Sitio, id: String, si: bool },
     Ubicacion(String),
     Mejora { nombre: &'static str, id: &'static str, si: bool },
+    /// Todas las de un grupo.
+    Mejoras(&'static str),
     DeshacerMejoras,
 }
 
@@ -97,6 +99,7 @@ impl Orden {
             .map(|_| trf("{}: hecho.", &[&nombre])),
             Orden::Inicio { nombre, sitio, id, si } => inicio::cambiar(*sitio, id, *si).map(|_| if *si { trf("{} se abrirá al encender el PC.", &[nombre]) } else { trf("{} ya no se abrirá al encender el PC.", &[nombre]) }),
             Orden::Mejora { nombre, id, si } => crate::mejoras::cambiar(id, *si).map(|_| if *si { trf("Hecho: {}.", &[&nombre]) } else { tr("Como estaba antes.").into() }),
+            Orden::Mejoras(g) => crate::mejoras::encender(g).map(|_| trf("Hecho: {}.", &[&tr(g)])),
             Orden::DeshacerMejoras => crate::mejoras::deshacer().map(|_| tr("Todo como estaba antes de que yo lo tocara.").into()),
             Orden::Ubicacion(r) => acciones::ubicacion(r).map(|_| String::new()),
         }

@@ -76,12 +76,23 @@ impl App {
         });
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let mut grupo = "";
-            for (m, si) in MEJORAS.iter().zip(v) {
+            for (m, si) in MEJORAS.iter().zip(v.iter().copied()) {
                 let Some(si) = si else { continue };
                 if m.grupo != grupo {
                     ui.add_space(if grupo.is_empty() { 0.0 } else { 8.0 });
-                    ui.label(fuerte(tr(m.grupo), 14.5));
                     grupo = m.grupo;
+                    let suyas = || MEJORAS.iter().zip(&v).filter(|(m, _)| m.grupo == grupo).filter_map(|(_, si)| *si);
+                    let (hay, puestas) = (suyas().count(), suyas().filter(|si| *si).count());
+                    ui.horizontal(|ui| {
+                        ui.label(fuerte(tr(grupo), 14.5));
+                        ui.label(RichText::new(trf("{} de {}", &[&puestas, &hay])).color(k.tenue));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            // En lo que es cuestión de gusto, una a una.
+                            if puestas < hay && !matches!(grupo, "Aspecto" | "Más cómodo") && ui.button(tr("Encender todas")).clicked() {
+                                self.mandar(ui.ctx(), Orden::Mejoras(grupo));
+                            }
+                        });
+                    });
                 }
                 hoja(ui, |ui| {
                     ui.horizontal(|ui| {
