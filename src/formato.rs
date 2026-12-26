@@ -1,11 +1,14 @@
-//! Cifras como se escriben en español.
+//! Cifras como se escriben en cada idioma.
 
-fn coma(x: String) -> String {
-    x.replace('.', ",")
+use crate::idiomas::trf;
+
+pub fn coma(x: String) -> String {
+    if crate::idiomas::actual().coma { x.replace('.', ",") } else { x }
 }
 
 pub fn tanto(x: f32) -> String {
-    if x < 0.05 { "0 %".into() } else if x < 10.0 { coma(format!("{x:.1} %")) } else { format!("{x:.0} %") }
+    let n = if x < 0.05 { "0".into() } else if x < 10.0 { coma(format!("{x:.1}")) } else { format!("{x:.0}") };
+    if crate::idiomas::actual().separa { format!("{n} %") } else { n + "%" }
 }
 
 /// Con las mismas unidades que Windows: 1 KB son 1024 bytes.
@@ -33,10 +36,10 @@ pub fn bits(bytes: f64) -> String {
 pub fn duracion(s: u64) -> String {
     let (d, h, m) = (s / 86400, s / 3600 % 24, s / 60 % 60);
     match (d, h) {
-        (0, 0) => format!("{m} min"),
-        (0, _) => format!("{h} h {m} min"),
-        (1, _) => format!("1 día y {h} h"),
-        _ => format!("{d} días y {h} h"),
+        (0, 0) => trf("{} min", &[&m]),
+        (0, _) => trf("{} h {} min", &[&h, &m]),
+        (1, _) => trf("1 día y {} h", &[&h]),
+        _ => trf("{} días y {} h", &[&d, &h]),
     }
 }
 

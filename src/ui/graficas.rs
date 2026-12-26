@@ -1,5 +1,6 @@
 //! Dibujo de las gráficas de tiempo.
 
+use crate::idiomas::{tr, trf};
 use std::time::SystemTime;
 
 use eframe::egui::*;
@@ -94,9 +95,9 @@ pub fn grande(ui: &mut Ui, alto: f32, series: &[Serie], tramo: f32, maximo: f32,
         p.hline(dentro.x_range(), y, Stroke::new(1.0, if i == 0 { mezcla(k.linea, k.tenue, 0.4) } else { k.linea }));
         p.text(pos2(dentro.right() + 8.0, y), Align2::LEFT_CENTER, cifra(maximo * i as f32 / 2.0), FontId::proportional(12.0), k.tenue);
     }
-    let texto = |s: f32| if s >= 60.0 { format!("hace {:.0} min", s / 60.0) } else { format!("hace {s:.0} s") };
+    let texto = |s: f32| if s >= 60.0 { trf("hace {} min", &[&format_args!("{:.0}", s / 60.0)]) } else { trf("hace {} s", &[&format_args!("{:.0}", s)]) };
     p.text(pos2(dentro.left(), r.bottom()), Align2::LEFT_BOTTOM, texto(tramo), FontId::proportional(12.0), k.tenue);
-    p.text(pos2(dentro.right(), r.bottom()), Align2::RIGHT_BOTTOM, "ahora", FontId::proportional(12.0), k.tenue);
+    p.text(pos2(dentro.right(), r.bottom()), Align2::RIGHT_BOTTOM, tr("ahora"), FontId::proportional(12.0), k.tenue);
     let fin = series.iter().filter_map(|s| s.puntos.last().map(|x| x.0)).max().unwrap_or(SystemTime::now());
     for s in series {
         linea(ui, dentro, s, tramo, maximo, fin, series.len() == 1);

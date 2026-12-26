@@ -5,6 +5,7 @@
 //! (se cierra, falla o se desinstala) Windows vuelve a abrir el suyo sin hacer nada. Ctrl + Alt + Supr lo abre siempre.
 //! El porqué, frente a «Image File Execution Options», está en docs/sustituir.md.
 
+use crate::idiomas::tr;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use windows_sys::Win32::Foundation::*;
@@ -43,7 +44,7 @@ pub fn poner() -> Result<(), String> {
     let v = ancha(&linea());
     let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) };
     if r != 0 {
-        return Err("Windows no ha dejado guardarlo.".into());
+        return Err(tr("Windows no ha dejado guardarlo.").into());
     }
     if escuchando().is_null() {
         std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("--atajo").spawn().map_err(|e| e.to_string())?;
@@ -57,7 +58,7 @@ pub fn quitar() -> Result<(), String> {
     if !v.is_null() {
         unsafe { PostMessageW(v, WM_CLOSE, 0, 0) };
     }
-    if r == 0 || r == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err("Windows no ha dejado quitarlo.".into()) }
+    if r == 0 || r == ERROR_FILE_NOT_FOUND { Ok(()) } else { Err(tr("Windows no ha dejado quitarlo.").into()) }
 }
 
 /// Qué hacer con cada tecla: dejarla pasar, quedársela, o quedársela y abrir.

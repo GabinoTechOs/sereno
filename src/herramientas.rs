@@ -1,5 +1,6 @@
 //! Quién usa un archivo, quién ocupa un puerto y de quién es una ventana.
 
+use crate::idiomas::tr;
 use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Foundation::{HWND, POINT};
@@ -37,7 +38,7 @@ fn archivos(ruta: &Path) -> (Vec<PathBuf>, bool) {
 /// Programas que tienen abierto un archivo o algo de una carpeta. El segundo valor avisa de que la carpeta era demasiado grande.
 pub fn quien_usa(ruta: &Path) -> Result<(Vec<Quien>, bool), Fallo> {
     if !ruta.exists() {
-        return Err(Fallo::Otro("No encuentro ese archivo.".into()));
+        return Err(Fallo::Otro(tr("No encuentro ese archivo.").into()));
     }
     let (v, cortado) = archivos(ruta);
     let anchas: Vec<Vec<u16>> = v.iter().map(|r| ancha(&r.display().to_string())).collect();

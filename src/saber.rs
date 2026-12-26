@@ -1,5 +1,6 @@
 //! Qué es cada programa, dicho para cualquiera.
 
+use crate::idiomas::{tr, trf};
 /// (archivo, qué es, qué pasa si se cierra)
 const FICHAS: &[(&str, &str, &str)] = &[
     ("system", "El núcleo de Windows: controla el disco, la memoria y los aparatos conectados.", ""),
@@ -69,6 +70,11 @@ const FICHAS: &[(&str, &str, &str)] = &[
     ("parcela.exe", "Parcela, escritorios independientes en cada pantalla.", "Se paran los atajos de escritorio."),
 ];
 
+#[cfg(test)]
+pub fn textos() -> impl Iterator<Item = &'static str> {
+    FICHAS.iter().flat_map(|f| [f.1, f.2]).filter(|x| !x.is_empty())
+}
+
 pub struct Saber {
     pub que: String,
     pub si_se_cierra: &'static str,
@@ -81,16 +87,16 @@ pub fn de(archivo: &str, ruta: &str, descripcion: &str, empresa: &str) -> Saber 
     if let Some(f) = FICHAS.iter().find(|f| f.0 == a) {
         // Con nombre de pieza de Windows pero en otra carpeta: no se cuenta como si lo fuera.
         if SOLO_WINDOWS.contains(&f.0) && !ruta.is_empty() && !falso {
-            return Saber { que: format!("Ojo: se llama como una pieza de Windows, pero está en {}. Comprueba de dónde ha salido.", carpeta(ruta)), si_se_cierra: "" };
+            return Saber { que: trf("Ojo: se llama como una pieza de Windows, pero está en {}. Comprueba de dónde ha salido.", &[&carpeta(ruta)]), si_se_cierra: "" };
         }
-        return Saber { que: f.1.into(), si_se_cierra: f.2 };
+        return Saber { que: tr(f.1).into(), si_se_cierra: if f.2.is_empty() { "" } else { tr(f.2) } };
     }
     let que = match (descripcion.is_empty(), empresa.is_empty()) {
-        (false, false) => format!("«{descripcion}», de {empresa}."),
-        (false, true) => format!("«{descripcion}». No dice quién lo hizo."),
-        (true, false) => format!("Un programa de {empresa}."),
-        _ if ruta.is_empty() => "Una pieza protegida de Windows: no deja ver más datos.".into(),
-        _ => format!("No dice qué es ni quién lo hizo. Está en {}.", carpeta(ruta)),
+        (false, false) => trf("«{}», de {}.", &[&descripcion, &empresa]),
+        (false, true) => trf("«{}». No dice quién lo hizo.", &[&descripcion]),
+        (true, false) => trf("Un programa de {}.", &[&empresa]),
+        _ if ruta.is_empty() => tr("Una pieza protegida de Windows: no deja ver más datos.").into(),
+        _ => trf("No dice qué es ni quién lo hizo. Está en {}.", &[&carpeta(ruta)]),
     };
     Saber { que, si_se_cierra: "" }
 }

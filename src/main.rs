@@ -8,6 +8,7 @@ mod ficha;
 mod formato;
 mod herramientas;
 mod icono;
+mod idiomas;
 mod inicio;
 mod mejoras;
 mod muestreo;
@@ -22,6 +23,7 @@ pub const NOMBRE: &str = "Sereno";
 pub const TITULO: &str = "Sereno";
 
 fn main() {
+    idiomas::poner(&ajustes::Ajustes::leer().idioma);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(|a| a.as_str()).collect::<Vec<_>>()[..] {
         // La copia que se abre con permiso para hacer una sola cosa y cerrarse.

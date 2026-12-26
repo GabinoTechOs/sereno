@@ -1,0 +1,8 @@
+Sereno - un administrador de tareas que se entiende. Para Windows 11.
+
+1. Deja esta carpeta en un sitio fijo, por ejemplo C:\Sereno.
+2. Abre Sereno.exe. Sale en el idioma de tu Windows; se cambia en Ajustes.
+
+No cambia nada de tu PC hasta que tú lo enciendas.
+
+Para quitarlo: en Ajustes y en Mejoras pulsa "Dejarlo todo como estaba" y borra la carpeta.

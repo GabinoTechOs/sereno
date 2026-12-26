@@ -1,5 +1,6 @@
 //! Al encender, servicios y ajustes.
 
+use crate::idiomas::{tr, trf};
 use eframe::egui::*;
 
 use super::estilo::*;
@@ -26,7 +27,7 @@ impl App {
     pub fn al_encender(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
         let v = self.l.entradas.clone().unwrap_or_default();
-        titulo(ui, "Al encender el PC", &format!("{} programas se abren solos. Apaga los que no uses: no se borra nada y puedes volver a encenderlos.", v.iter().filter(|e| e.activa).count()));
+        titulo(ui, tr("Al encender el PC"), &trf("{} programas se abren solos. Apaga los que no uses: no se borra nada y puedes volver a encenderlos.", &[&v.iter().filter(|e| e.activa).count()]));
         let mut v: Vec<(String, Entrada)> = v
             .into_iter()
             .map(|e| {
@@ -44,11 +45,11 @@ impl App {
                     self.icono(ui, &e.ficha, Rect::from_center_size(pos2(r.left() + 14.0, r.center().y), vec2(24.0, 24.0)));
                     escribir(ui, pos2(r.left() + 40.0, r.top() + 15.0), Align2::LEFT_CENTER, &nombre, negrita(14.0), k.tinta, r.width() - 200.0);
                     let falta = !e.ficha.starts_with("app:") && e.ficha.contains(":\\") && !std::path::Path::new(&e.ficha).exists();
-                    let abajo = if falta { "El programa ya no está: puedes apagarlo sin miedo.".into() } else { format!("{}{}", e.orden, if e.sitio.pide_permiso() { " · para todos los usuarios" } else { "" }) };
+                    let abajo = if falta { tr("El programa ya no está: puedes apagarlo sin miedo.").into() } else { format!("{}{}", e.orden, if e.sitio.pide_permiso() { tr(" · para todos los usuarios") } else { "" }) };
                     escribir(ui, pos2(r.left() + 40.0, r.top() + 34.0), Align2::LEFT_CENTER, &abajo, FontId::proportional(12.5), k.tenue, r.width() - 130.0);
                     let z = Rect::from_center_size(pos2(r.right() - 24.0, r.center().y), vec2(40.0, 22.0));
                     let s = interruptor(&mut ui.new_child(UiBuilder::new().max_rect(z).id_salt((e.sitio.clave(), &e.id))), e.activa, !e.fija, &nombre);
-                    let s = if e.fija { s.on_hover_text("Lo ha fijado quien administra este equipo") } else if e.sitio.pide_permiso() { s.on_hover_text("Windows pedirá permiso de administrador") } else { s };
+                    let s = if e.fija { s.on_hover_text(tr("Lo ha fijado quien administra este equipo")) } else if e.sitio.pide_permiso() { s.on_hover_text(tr("Windows pedirá permiso de administrador")) } else { s };
                     if s.clicked() {
                         self.mandar(ui.ctx(), Orden::Inicio { nombre: nombre.clone(), sitio: e.sitio, id: e.id.clone(), si: !e.activa });
                     }
@@ -65,10 +66,10 @@ impl App {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width() - 200.0);
-                titulo(ui, "Mejoras", "Cambios de Windows que se notan. Apunto cómo lo tenías: al apagarlos vuelve igual.");
+                titulo(ui, tr("Mejoras"), tr("Cambios de Windows que se notan. Apunto cómo lo tenías: al apagarlos vuelve igual."));
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(tocadas > 0, Button::new("Dejarlo todo como estaba")).on_disabled_hover_text("Todavía no he cambiado nada").clicked() {
+                if ui.add_enabled(tocadas > 0, Button::new(tr("Dejarlo todo como estaba"))).on_disabled_hover_text(tr("Todavía no he cambiado nada")).clicked() {
                     self.mandar(ui.ctx(), Orden::DeshacerMejoras);
                 }
             });
@@ -79,37 +80,37 @@ impl App {
                 let Some(si) = si else { continue };
                 if m.grupo != grupo {
                     ui.add_space(if grupo.is_empty() { 0.0 } else { 8.0 });
-                    ui.label(fuerte(m.grupo, 14.5));
+                    ui.label(fuerte(tr(m.grupo), 14.5));
                     grupo = m.grupo;
                 }
                 hoja(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if interruptor(ui, si, true, m.nombre).clicked() {
-                                self.mandar(ui.ctx(), Orden::Mejora { nombre: m.nombre, id: m.id, si: !si });
+                            if interruptor(ui, si, true, tr(m.nombre)).clicked() {
+                                self.mandar(ui.ctx(), Orden::Mejora { nombre: tr(m.nombre), id: m.id, si: !si });
                             }
                             ui.add_space(8.0);
                             ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
                                 ui.spacing_mut().item_spacing.y = 1.0;
-                                ui.label(fuerte(m.nombre, 14.0));
-                                ui.add(Label::new(RichText::new(m.que).color(k.tenue)).wrap());
+                                ui.label(fuerte(tr(m.nombre), 14.0));
+                                ui.add(Label::new(RichText::new(tr(m.que)).color(k.tenue)).wrap());
                             });
                         });
                     });
                 });
             }
             ui.add_space(8.0);
-            ui.label(fuerte("Lo que no te voy a ofrecer", 14.5));
-            ui.add(Label::new(RichText::new("«Liberar memoria», limpiar el registro, o apagar Defender, las actualizaciones y servicios al azar. No aceleran el PC y pueden estropearlo. Si va lento al arrancar, lo que de verdad ayuda está en «Al encender».").color(k.tenue)).wrap());
+            ui.label(fuerte(tr("Lo que no te voy a ofrecer"), 14.5));
+            ui.add(Label::new(RichText::new(tr("«Liberar memoria», limpiar el registro, o apagar Defender, las actualizaciones y servicios al azar. No aceleran el PC y pueden estropearlo. Si va lento al arrancar, lo que de verdad ayuda está en «Al encender».")).color(k.tenue)).wrap());
         });
     }
 
     pub fn servicios(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
-        titulo(ui, "Servicios", "Programas sin ventana que Windows y otras aplicaciones tienen trabajando por detrás.");
+        titulo(ui, tr("Servicios"), tr("Programas sin ventana que Windows y otras aplicaciones tienen trabajando por detrás."));
         ui.horizontal(|ui| {
-            ui.add(TextEdit::singleline(&mut self.l.buscar).hint_text("Buscar servicio").desired_width(270.0).margin(Margin::symmetric(10, 7)));
-            ui.checkbox(&mut self.l.en_marcha, "Solo los que están en marcha");
+            ui.add(TextEdit::singleline(&mut self.l.buscar).hint_text(tr("Buscar servicio")).desired_width(270.0).margin(Margin::symmetric(10, 7)));
+            ui.checkbox(&mut self.l.en_marcha, tr("Solo los que están en marcha"));
         });
         ui.add_space(4.0);
         let busca = llano(self.l.buscar.trim());
@@ -152,34 +153,34 @@ impl App {
                 ui.set_max_width(ui.available_width() - 6.0);
                 ui.add(Label::new(fuerte(&s.nombre, 16.0)).wrap());
                 ui.label(RichText::new(format!("{} · {}", estado(s.estado), d.arranque)).color(k.tenue));
-                ui.add(Label::new(if d.descripcion.is_empty() { "No trae descripción." } else { &d.descripcion }).wrap());
+                ui.add(Label::new(if d.descripcion.is_empty() { tr("No trae descripción.") } else { &d.descripcion }).wrap());
                 ui.add_space(4.0);
                 let vital = intocable(&s.id);
                 let orden = |que| Orden::Servicio { nombre: s.nombre.clone(), id: s.id.clone(), que };
                 ui.horizontal(|ui| {
                     if s.estado == 1 {
-                        if ui.add_enabled(d.arranque != "Desactivado", Button::new("Iniciar")).on_disabled_hover_text("Está desactivado en Windows.").clicked() {
+                        if ui.add_enabled(d.arranque != tr("Desactivado"), Button::new(tr("Iniciar"))).on_disabled_hover_text(tr("Está desactivado en Windows.")).clicked() {
                             self.mandar(ui.ctx(), orden("iniciar"));
                         }
                         return;
                     }
                     let puede = !vital && s.se_puede_parar && s.estado == 4;
-                    for (t, que) in [("Parar", "parar"), ("Reiniciar", "reiniciar")] {
-                        if ui.add_enabled(puede, Button::new(t)).on_disabled_hover_text(if vital { "Windows lo necesita para funcionar o para protegerte." } else { "Este servicio no admite pararse." }).clicked() {
-                            let dep = if d.dependen.is_empty() { String::new() } else { format!("\n\nOtros dependen de él y puede que no se deje: {}.", d.dependen.join(", ")) };
-                            self.dialogo = Some(Dialogo::Seguro { titulo: format!("¿{t} «{}»?", s.nombre), texto: format!("Lo que lo use dejará de funcionar mientras esté parado. Al reiniciar el PC vuelve a su estado normal.{dep}"), boton: t.into(), orden: orden(que) });
+                    for (t, que) in [(tr("Parar"), "parar"), (tr("Reiniciar"), "reiniciar")] {
+                        if ui.add_enabled(puede, Button::new(t)).on_disabled_hover_text(if vital { tr("Windows lo necesita para funcionar o para protegerte.") } else { tr("Este servicio no admite pararse.") }).clicked() {
+                            let dep = if d.dependen.is_empty() { String::new() } else { trf("\n\nOtros dependen de él y puede que no se deje: {}.", &[&d.dependen.join(", ")]) };
+                            self.dialogo = Some(Dialogo::Seguro { titulo: format!("¿{t} «{}»?", s.nombre), texto: trf("Lo que lo use dejará de funcionar mientras esté parado. Al reiniciar el PC vuelve a su estado normal.{}", &[&dep]), boton: t.into(), orden: orden(que) });
                         }
                     }
                 });
                 if vital {
-                    ui.add(Label::new(RichText::new("Windows lo necesita para funcionar o para protegerte. Por eso no se ofrece pararlo.").small().color(k.tenue)).wrap());
+                    ui.add(Label::new(RichText::new(tr("Windows lo necesita para funcionar o para protegerte. Por eso no se ofrece pararlo.")).small().color(k.tenue)).wrap());
                 }
                 ui.separator();
-                for (t, v) in [("Nombre interno", &s.id), ("Se abre con", &d.orden)] {
+                for (t, v) in [(tr("Nombre interno"), &s.id), (tr("Se abre con"), &d.orden)] {
                     ui.label(RichText::new(t).small().color(k.tenue));
                     ui.add(Label::new(RichText::new(v).small()).wrap().selectable(true));
                 }
-                if s.pid > 0 && ui.button("Ver su proceso").clicked() {
+                if s.pid > 0 && ui.button(tr("Ver su proceso")).clicked() {
                     let g = self.foto.grupos.iter().find(|g| g.procesos.iter().any(|i| self.foto.procesos[*i].pid == s.pid)).map(|g| g.clave.clone());
                     if let Some(c) = g {
                         self.ir(ui.ctx(), crate::diagnostico::Ir::Programa(c));
@@ -191,39 +192,39 @@ impl App {
 
     pub fn ajustes(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
-        titulo(ui, "Ajustes", "");
+        titulo(ui, tr("Ajustes"), "");
         let mut a = self.aj.clone();
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(680.0);
+            ui.set_max_width(ui.available_width().min(680.0));
             hoja(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(fuerte("Que Ctrl + Mayús + Esc abra este programa", 16.0));
+                ui.label(fuerte(tr("Que Ctrl + Mayús + Esc abra este programa"), 16.0));
                 let puesto = atajo::puesto();
                 let estado = match (puesto, atajo::funciona()) {
-                    (false, _) => "Ahora abre el de Windows.",
-                    (true, true) => "Puesto: ahora abre este programa.",
-                    (true, false) => "Puesto, pero no está escuchando. Vuelve a encenderlo.",
+                    (false, _) => tr("Ahora abre el de Windows."),
+                    (true, true) => tr("Puesto: ahora abre este programa."),
+                    (true, false) => tr("Puesto, pero no está escuchando. Vuelve a encenderlo."),
                 };
                 ui.horizontal(|ui| {
-                    if interruptor(ui, puesto, true, "Que Ctrl + Mayús + Esc abra este programa").clicked() {
+                    if interruptor(ui, puesto, true, tr("Que Ctrl + Mayús + Esc abra este programa")).clicked() {
                         match if puesto { atajo::quitar() } else { atajo::poner() } {
-                            Ok(()) => self.avisar(if puesto { "Ctrl + Mayús + Esc vuelve a abrir el de Windows." } else { "Listo. Pruébalo: Ctrl + Mayús + Esc." }, false, None),
+                            Ok(()) => self.avisar(if puesto { tr("Ctrl + Mayús + Esc vuelve a abrir el de Windows.") } else { tr("Listo. Pruébalo: Ctrl + Mayús + Esc.") }, false, None),
                             Err(e) => self.avisar(e, true, None),
                         }
                     }
                     ui.label(estado);
                 });
-                ui.add(Label::new(RichText::new("Al encenderlo, una parte pequeña de este programa se abre con Windows y escucha solo esa combinación. No toca nada de Windows ni pide permiso de administrador.").color(k.tenue)).wrap());
-                ui.add(Label::new(RichText::new("El de Windows sigue siempre a mano: con el botón de abajo, con Ctrl + Alt + Supr, o buscándolo en Inicio. Si la ventana que usas es de administrador, la combinación abrirá el de Windows.").color(k.tenue)).wrap());
+                ui.add(Label::new(RichText::new(tr("Al encenderlo, una parte pequeña de este programa se abre con Windows y escucha solo esa combinación. No toca nada de Windows ni pide permiso de administrador.")).color(k.tenue)).wrap());
+                ui.add(Label::new(RichText::new(tr("El de Windows sigue siempre a mano: con el botón de abajo, con Ctrl + Alt + Supr, o buscándolo en Inicio. Si la ventana que usas es de administrador, la combinación abrirá el de Windows.")).color(k.tenue)).wrap());
                 ui.horizontal(|ui| {
-                    if ui.button("Abrir el de Windows").clicked()
+                    if ui.button(tr("Abrir el de Windows")).clicked()
                         && let Err(f) = acciones::ejecutar("taskmgr.exe", "", "open")
                     {
                         self.avisar(f.to_string(), true, None);
                     }
-                    if ui.button("Dejarlo todo como estaba").on_hover_text("Quita la combinación y el arranque con Windows").clicked() {
+                    if ui.button(tr("Dejarlo todo como estaba")).on_hover_text(tr("Quita la combinación y el arranque con Windows")).clicked() {
                         match atajo::quitar() {
-                            Ok(()) => self.avisar("Todo como estaba: manda el de Windows.", false, None),
+                            Ok(()) => self.avisar(tr("Todo como estaba: manda el de Windows."), false, None),
                             Err(e) => self.avisar(e, true, None),
                         }
                     }
@@ -231,28 +232,40 @@ impl App {
             });
             hoja(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(fuerte("Aspecto", 16.0));
+                ui.label(fuerte(tr("Aspecto"), 16.0));
                 ui.horizontal(|ui| {
-                    for (t, n) in [(Tema::Sistema, "Como Windows"), (Tema::Claro, "Claro"), (Tema::Oscuro, "Oscuro")] {
+                    for (t, n) in [(Tema::Sistema, tr("Como Windows")), (Tema::Claro, tr("Claro")), (Tema::Oscuro, tr("Oscuro"))] {
                         ui.selectable_value(&mut a.tema, t, n);
                     }
                 });
-                ui.checkbox(&mut a.encima, "Dejar esta ventana siempre encima");
+                ui.add_space(6.0);
+                ui.label(tr("Idioma"));
+                ui.horizontal_wrapped(|ui| {
+                    use crate::idiomas::{IDIOMAS, actual};
+                    ui.selectable_value(&mut a.idioma, String::new(), tr("Como Windows"));
+                    for i in &IDIOMAS {
+                        // Las letras de otras escrituras solo se cargan al usarlas.
+                        let nombre = if i.codigo == actual().codigo { i.nombre } else { i.nombre.split(" · ").next().unwrap_or("") };
+                        ui.selectable_value(&mut a.idioma, i.codigo.to_string(), nombre);
+                    }
+                });
+                ui.add_space(6.0);
+                ui.checkbox(&mut a.encima, tr("Dejar esta ventana siempre encima"));
             });
             hoja(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(fuerte("Cada cuánto se mira el equipo", 16.0));
+                ui.label(fuerte(tr("Cada cuánto se mira el equipo"), 16.0));
                 ui.horizontal(|ui| {
-                    for (ms, n) in [(500, "Medio segundo"), (1000, "1 segundo"), (2000, "2 segundos"), (4000, "4 segundos"), (0, "En pausa")] {
+                    for (ms, n) in [(500, tr("Medio segundo")), (1000, tr("1 segundo")), (2000, tr("2 segundos")), (4000, tr("4 segundos")), (0, tr("En pausa"))] {
                         ui.selectable_value(&mut a.ritmo, ms, n);
                     }
                 });
                 let yo = std::process::id();
                 if let Some(p) = self.foto.procesos.iter().find(|p| p.pid == yo) {
-                    ui.label(RichText::new(format!("Este programa usa ahora {} de procesador y {} de memoria. Cada mirada cuesta {:.0} ms.", crate::formato::tanto(p.uso.cpu), crate::formato::gigas(p.uso.memoria as f64), self.foto.coste.as_secs_f64() * 1000.0)).color(k.tenue));
+                    ui.label(RichText::new(trf("Este programa usa ahora {} de procesador y {} de memoria. Cada mirada cuesta {} ms.", &[&(crate::formato::tanto(p.uso.cpu)), &(crate::formato::gigas(p.uso.memoria as f64)), &format_args!("{:.0}", self.foto.coste.as_secs_f64() * 1000.0)])).color(k.tenue));
                 }
             });
-            ui.label(RichText::new(format!("{} {} · Software libre (MIT) · No se conecta a internet ni guarda lo que haces.", crate::NOMBRE, env!("CARGO_PKG_VERSION"))).small().color(k.tenue));
+            ui.label(RichText::new(trf("{} {} · Software libre (MIT) · No se conecta a internet ni guarda lo que haces.", &[&(crate::NOMBRE), &(env!("CARGO_PKG_VERSION"))])).small().color(k.tenue));
         });
         self.cambiar_ajustes(ui.ctx(), a);
     }

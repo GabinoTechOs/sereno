@@ -1,5 +1,6 @@
 //! Servicios de Windows: verlos no pide permiso; iniciarlos o pararlos, casi siempre sí.
 
+use crate::idiomas::tr;
 use windows_sys::Win32::Foundation::GetLastError;
 use windows_sys::Win32::System::Services::*;
 
@@ -32,12 +33,12 @@ pub fn intocable(id: &str) -> bool {
 
 pub fn estado(e: u32) -> &'static str {
     match e {
-        SERVICE_RUNNING => "En marcha",
-        SERVICE_STOPPED => "Parado",
-        SERVICE_START_PENDING => "Arrancando…",
-        SERVICE_STOP_PENDING => "Parando…",
-        SERVICE_PAUSED => "En pausa",
-        _ => "Cambiando…",
+        SERVICE_RUNNING => tr("En marcha"),
+        SERVICE_STOPPED => tr("Parado"),
+        SERVICE_START_PENDING => tr("Arrancando…"),
+        SERVICE_STOP_PENDING => tr("Parando…"),
+        SERVICE_PAUSED => tr("En pausa"),
+        _ => tr("Cambiando…"),
     }
 }
 
@@ -101,10 +102,10 @@ pub fn detalle(id: &str) -> Detalle {
             let c = &*b.as_ptr().cast::<QUERY_SERVICE_CONFIGW>();
             d.orden = cadena(c.lpBinaryPathName);
             d.arranque = match c.dwStartType {
-                SERVICE_AUTO_START => "Automático",
-                SERVICE_DEMAND_START => "Cuando hace falta",
-                SERVICE_DISABLED => "Desactivado",
-                _ => "Con Windows",
+                SERVICE_AUTO_START => tr("Automático"),
+                SERVICE_DEMAND_START => tr("Cuando hace falta"),
+                SERVICE_DISABLED => tr("Desactivado"),
+                _ => tr("Con Windows"),
             };
         }
         if QueryServiceConfig2W(s.0, SERVICE_CONFIG_DESCRIPTION, b.as_mut_ptr().cast(), 8192, &mut n) != 0 {
@@ -134,12 +135,12 @@ fn cambiar(id: &str, permiso: u32, pedir: impl Fn(SC_HANDLE) -> i32, meta: u32) 
                 return Ok(());
             }
             if meta == SERVICE_RUNNING && e.dwCurrentState == SERVICE_STOPPED {
-                return Err(Fallo::Otro("El servicio arrancó y se paró solo.".into()));
+                return Err(Fallo::Otro(tr("El servicio arrancó y se paró solo.").into()));
             }
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
     }
-    Err(Fallo::Otro("El servicio está tardando mucho en contestar.".into()))
+    Err(Fallo::Otro(tr("El servicio está tardando mucho en contestar.").into()))
 }
 
 pub fn iniciar(id: &str) -> Result<(), Fallo> {
@@ -148,7 +149,7 @@ pub fn iniciar(id: &str) -> Result<(), Fallo> {
 
 pub fn parar(id: &str) -> Result<(), Fallo> {
     if intocable(id) {
-        return Err(Fallo::Otro("Windows necesita este servicio para funcionar.".into()));
+        return Err(Fallo::Otro(tr("Windows necesita este servicio para funcionar.").into()));
     }
     cambiar(id, SERVICE_STOP, |s| unsafe { ControlService(s, SERVICE_CONTROL_STOP, &mut std::mem::zeroed()) }, SERVICE_STOPPED)
 }

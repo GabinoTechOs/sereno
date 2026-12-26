@@ -1,5 +1,6 @@
 //! El hilo que mira el equipo a cada paso y deja una foto lista para dibujar, más la última hora de historia.
 
+use crate::idiomas::{tr, trf};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -295,10 +296,10 @@ impl Ojo {
 
 fn nombre_de(p: &Proceso, fichas: &Fichas) -> String {
     let claro = match p.nombre.as_str() {
-        "System" => "Núcleo de Windows",
-        "Registry" => "Registro de Windows",
-        "Memory Compression" => "Memoria comprimida",
-        "Secure System" => "Sistema seguro",
+        "System" => tr("Núcleo de Windows"),
+        "Registry" => tr("Registro de Windows"),
+        "Memory Compression" => tr("Memoria comprimida"),
+        "Secure System" => tr("Sistema seguro"),
         _ => "",
     };
     if !claro.is_empty() {
@@ -306,8 +307,8 @@ fn nombre_de(p: &Proceso, fichas: &Fichas) -> String {
     }
     if p.nombre.eq_ignore_ascii_case("svchost.exe") && !p.servicios.is_empty() {
         let n = &p.servicios[0].1;
-        let n = if n.starts_with("Servicio") { n.clone() } else { format!("Servicio: {n}") };
-        return format!("{n}{}", if p.servicios.len() > 1 { format!(" y {} más", p.servicios.len() - 1) } else { String::new() });
+        let n = if n.starts_with("Servicio") { n.clone() } else { trf("Servicio: {}", &[&n]) };
+        return format!("{n}{}", if p.servicios.len() > 1 { trf(" y {} más", &[&(p.servicios.len() - 1)]) } else { String::new() });
     }
     let sin = p.nombre.strip_suffix(".exe").or_else(|| p.nombre.strip_suffix(".EXE")).unwrap_or(&p.nombre);
     let n = fichas.de(&p.ficha).map(|f| f.nombre.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| sin.into());
@@ -405,7 +406,7 @@ mod pruebas {
         assert!(p.uso.cpu > un_hilo * 0.6, "{} de {un_hilo}", p.uso.cpu);
         assert!(p.uso.red.is_some() && f.cpu > 0.0 && f.memoria.total > 0 && f.mhz > 100.0);
         assert!(f.grupos.iter().map(|g| g.procesos.len()).sum::<usize>() == f.procesos.len());
-        assert!(!f.discos.is_empty() && m.historia.lock().unwrap().len() > 2);
         t.join().unwrap();
+        assert!(!f.discos.is_empty() && m.historia.lock().unwrap().len() > 2);
     }
 }

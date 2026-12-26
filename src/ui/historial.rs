@@ -1,5 +1,6 @@
 //! Qué ha pasado: la última hora, y quién gastaba en cada momento.
 
+use crate::idiomas::{tr, trf};
 use std::time::{Duration, SystemTime};
 
 use eframe::egui::*;
@@ -27,17 +28,17 @@ impl Default for Estado {
 impl App {
     pub fn historial(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
-        titulo(ui, "Qué ha pasado", "¿El PC se ha atascado hace un rato? Pasa el ratón por la gráfica y mira quién era. Pulsa para dejarlo fijo.");
+        titulo(ui, tr("Qué ha pasado"), tr("¿El PC se ha atascado hace un rato? Pasa el ratón por la gráfica y mira quién era. Pulsa para dejarlo fijo."));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for (i, m) in MEDIDAS.iter().enumerate() {
-                if ui.add(Button::new(*m).selected(self.h.medida == i)).clicked() {
+                if ui.add(Button::new(tr(m)).selected(self.h.medida == i)).clicked() {
                     self.h.medida = i;
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 for (i, t) in TRAMOS.iter().enumerate().skip(1).rev() {
-                    if ui.add(Button::new(t.0).selected(self.h.tramo == i)).clicked() {
+                    if ui.add(Button::new(tr(t.0)).selected(self.h.tramo == i)).clicked() {
                         self.h.tramo = i;
                     }
                 }
@@ -47,7 +48,7 @@ impl App {
         let tramo = TRAMOS[self.h.tramo].1;
         let h = self.ultimos(tramo as u64 + 5);
         let techo = if i == 3 { tope(h.iter().map(|p| p.v[3]).fold(0.0, f32::max), 125_000.0) } else { 100.0 };
-        let (r, t) = hoja(ui, |ui| grande(ui, 230.0, &[Serie { nombre: MEDIDAS[i], color: k.medidas[i], puntos: h.iter().map(|p| (p.hora, p.v[i])).collect() }], tramo, techo, &|x| cifra(i, x)));
+        let (r, t) = hoja(ui, |ui| grande(ui, 230.0, &[Serie { nombre: tr(MEDIDAS[i]), color: k.medidas[i], puntos: h.iter().map(|p| (p.hora, p.v[i])).collect() }], tramo, techo, &|x| cifra(i, x)));
         if r.clicked() {
             self.h.fijada = if self.h.fijada.is_some() { None } else { t };
         }
@@ -74,16 +75,16 @@ impl App {
         hoja(ui, |ui| {
             ui.set_min_height(ui.available_height());
             ui.horizontal(|ui| {
-                ui.label(fuerte(format!("A las {}", hora_local(mirar)), 16.0));
-                if self.h.fijada.is_some() && ui.button("Soltar").clicked() {
+                ui.label(fuerte(trf("A las {}", &[&hora_local(mirar)]), 16.0));
+                if self.h.fijada.is_some() && ui.button(tr("Soltar")).clicked() {
                     self.h.fijada = None;
                 }
                 let guardado = self.m.historia.lock().unwrap().front().map_or(0, |p| p.hora.elapsed().unwrap_or_default().as_secs());
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(format!("Guardado: {}. Se borra al cerrar.", duracion(guardado))).small().color(k.tenue)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(trf("Guardado: {}. Se borra al cerrar.", &[&duracion(guardado)])).small().color(k.tenue)));
             });
             ui.add_space(4.0);
             if v.is_empty() {
-                ui.label(RichText::new("En ese momento nadie gastaba nada que destacar.").color(k.tenue));
+                ui.label(RichText::new(tr("En ese momento nadie gastaba nada que destacar.")).color(k.tenue));
             }
             let mayor = v.first().map_or(1.0, |x| x.2).max(0.001);
             for (n, f, x) in v.into_iter().take(8) {

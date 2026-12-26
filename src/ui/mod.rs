@@ -10,6 +10,7 @@ mod rendimiento;
 mod resumen;
 mod util;
 
+use crate::idiomas::{tr, trf};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -50,6 +51,11 @@ const PAGINAS: [(Pagina, &str, &str); 9] = [
     (Pagina::Ajustes, "\u{E713}", "Ajustes"),
 ];
 
+#[cfg(test)]
+pub fn textos() -> impl Iterator<Item = &'static str> {
+    PAGINAS.iter().map(|p| p.2).chain(graficas::TRAMOS.iter().map(|t| t.0))
+}
+
 /// Algo que se hace fuera del hilo de la ventana.
 #[derive(Clone, Debug)]
 pub enum Orden {
@@ -74,24 +80,24 @@ impl Orden {
         match self {
             Orden::Cerrar { nombre, ventanas, .. } => {
                 if acciones::cerrar(ventanas, Duration::from_secs(6)) {
-                    Ok(format!("{nombre} se ha cerrado."))
+                    Ok(trf("{} se ha cerrado.", &[&nombre]))
                 } else {
-                    Err(Fallo::Otro(format!("{nombre} sigue abierto. Mira si te pregunta si guardar.")))
+                    Err(Fallo::Otro(trf("{} sigue abierto. Mira si te pregunta si guardar.", &[&nombre])))
                 }
             }
-            Orden::Finalizar { nombre, procesos } => acciones::finalizar_todos(procesos).map(|_| format!("{nombre} se ha cerrado.")),
-            Orden::Reiniciar { nombre, receta, ventanas, procesos } => acciones::reiniciar(receta, ventanas, procesos, Duration::from_secs(20)).map(|_| format!("{nombre} se está abriendo de nuevo.")),
-            Orden::Congelar { nombre, procesos, si } => todos(procesos, &|q| acciones::congelar(q, *si)).map(|_| if *si { format!("{nombre} está en pausa. No gasta procesador hasta que lo reanudes.") } else { format!("{nombre} sigue por donde iba.") }),
-            Orden::Calmar { nombre, procesos, si } => todos(procesos, &|q| acciones::calmar(q, *si)).map(|_| if *si { format!("{nombre} solo usará lo que les sobre a los demás.") } else { format!("{nombre} vuelve a ir a su ritmo.") }),
+            Orden::Finalizar { nombre, procesos } => acciones::finalizar_todos(procesos).map(|_| trf("{} se ha cerrado.", &[&nombre])),
+            Orden::Reiniciar { nombre, receta, ventanas, procesos } => acciones::reiniciar(receta, ventanas, procesos, Duration::from_secs(20)).map(|_| trf("{} se está abriendo de nuevo.", &[&nombre])),
+            Orden::Congelar { nombre, procesos, si } => todos(procesos, &|q| acciones::congelar(q, *si)).map(|_| if *si { trf("{} está en pausa. No gasta procesador hasta que lo reanudes.", &[&nombre]) } else { trf("{} sigue por donde iba.", &[&nombre]) }),
+            Orden::Calmar { nombre, procesos, si } => todos(procesos, &|q| acciones::calmar(q, *si)).map(|_| if *si { trf("{} solo usará lo que les sobre a los demás.", &[&nombre]) } else { trf("{} vuelve a ir a su ritmo.", &[&nombre]) }),
             Orden::Servicio { nombre, id, que } => match *que {
                 "iniciar" => servicios::iniciar(id),
                 "parar" => servicios::parar(id),
                 _ => servicios::reiniciar(id),
             }
-            .map(|_| format!("{nombre}: hecho.")),
-            Orden::Inicio { nombre, sitio, id, si } => inicio::cambiar(*sitio, id, *si).map(|_| format!("{nombre} {} al encender el PC.", if *si { "se abrirá" } else { "ya no se abrirá" })),
-            Orden::Mejora { nombre, id, si } => crate::mejoras::cambiar(id, *si).map(|_| if *si { format!("Hecho: {nombre}.") } else { "Como estaba antes.".into() }),
-            Orden::DeshacerMejoras => crate::mejoras::deshacer().map(|_| "Todo como estaba antes de que yo lo tocara.".into()),
+            .map(|_| trf("{}: hecho.", &[&nombre])),
+            Orden::Inicio { nombre, sitio, id, si } => inicio::cambiar(*sitio, id, *si).map(|_| if *si { trf("{} se abrirá al encender el PC.", &[nombre]) } else { trf("{} ya no se abrirá al encender el PC.", &[nombre]) }),
+            Orden::Mejora { nombre, id, si } => crate::mejoras::cambiar(id, *si).map(|_| if *si { trf("Hecho: {}.", &[&nombre]) } else { tr("Como estaba antes.").into() }),
+            Orden::DeshacerMejoras => crate::mejoras::deshacer().map(|_| tr("Todo como estaba antes de que yo lo tocara.").into()),
             Orden::Ubicacion(r) => acciones::ubicacion(r).map(|_| String::new()),
         }
     }
@@ -250,8 +256,8 @@ impl App {
             r => {
                 let aviso = if let Riesgo::Cuidado(t) = r { Some(t) } else { None };
                 if ventanas.is_empty() {
-                    let cuantos = if procesos.len() > 1 { format!(" Son {} procesos.", procesos.len()) } else { String::new() };
-                    Dialogo::Seguro { titulo: format!("¿Cerrar {nombre}?"), texto: format!("{}{cuantos}", aviso.unwrap_or("Trabaja en segundo plano. Si estaba haciendo algo, se quedará a medias.")), boton: "Cerrar".into(), orden: Orden::Finalizar { nombre, procesos } }
+                    let cuantos = if procesos.len() > 1 { trf(" Son {} procesos.", &[&procesos.len()]) } else { String::new() };
+                    Dialogo::Seguro { titulo: trf("¿Cerrar {}?", &[&nombre]), texto: format!("{}{cuantos}", aviso.unwrap_or(tr("Trabaja en segundo plano. Si estaba haciendo algo, se quedará a medias."))), boton: tr("Cerrar").into(), orden: Orden::Finalizar { nombre, procesos } }
                 } else {
                     Dialogo::Cierre { nombre, aviso, ventanas, procesos }
                 }
@@ -310,6 +316,7 @@ impl App {
         ui.add_space(6.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         for (p, i, nombre) in PAGINAS {
+            let nombre = tr(nombre);
             if p == Pagina::Ajustes {
                 ui.add_space((ui.available_height() - 38.0).max(0.0));
             }
@@ -342,36 +349,36 @@ impl App {
             ui.spacing_mut().item_spacing.y = 10.0;
             let (titulo, texto) = match &d {
                 Dialogo::Seguro { titulo, texto, .. } => (titulo.clone(), texto.clone()),
-                Dialogo::Cierre { nombre, aviso, ventanas, .. } => (format!("¿Cerrar {nombre}?"), aviso.map_or(String::new(), |a| format!("{a}\n\n")) + &(if ventanas.len() > 1 { format!("Tiene {} ventanas abiertas y se cerrarán todas.\n\n", ventanas.len()) } else { String::new() }) + "«Cerrar» es como pulsar la X: si hay algo sin guardar, el programa te preguntará. «Forzar» lo corta de golpe y lo que no hayas guardado se pierde."),
-                Dialogo::Permiso(_) => ("Hace falta permiso de administrador".into(), "Windows te lo preguntará ahora. El permiso vale solo para esta acción: esta ventana sigue sin él.".into()),
-                Dialogo::Vital { nombre, texto } => (format!("{nombre} no se puede cerrar"), texto.to_string()),
+                Dialogo::Cierre { nombre, aviso, ventanas, .. } => (trf("¿Cerrar {}?", &[&nombre]), aviso.map_or(String::new(), |a| format!("{a}\n\n")) + &(if ventanas.len() > 1 { trf("Tiene {} ventanas abiertas y se cerrarán todas.\n\n", &[&ventanas.len()]) } else { String::new() }) + tr("«Cerrar» es como pulsar la X: si hay algo sin guardar, el programa te preguntará. «Forzar» lo corta de golpe y lo que no hayas guardado se pierde.")),
+                Dialogo::Permiso(_) => (tr("Hace falta permiso de administrador").into(), tr("Windows te lo preguntará ahora. El permiso vale solo para esta acción: esta ventana sigue sin él.").into()),
+                Dialogo::Vital { nombre, texto } => (trf("{} no se puede cerrar", &[&nombre]), texto.to_string()),
             };
             ui.label(fuerte(titulo, 18.0));
             ui.label(RichText::new(texto).color(k.tenue));
             ui.add_space(4.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| match &d {
-                Dialogo::Vital { .. } => sigue &= !principal(ui, "Entendido", false).clicked(),
+                Dialogo::Vital { .. } => sigue &= !principal(ui, tr("Entendido"), false).clicked(),
                 Dialogo::Seguro { boton, orden: o, .. } => {
                     if principal(ui, boton, true).clicked() {
                         orden = Some((o.clone(), false));
                     }
-                    sigue &= !ui.button("Cancelar").clicked();
+                    sigue &= !ui.button(tr("Cancelar")).clicked();
                 }
                 Dialogo::Permiso(o) => {
-                    if principal(ui, "Continuar", false).clicked() {
+                    if principal(ui, tr("Continuar"), false).clicked() {
                         orden = Some((o.clone(), true));
                     }
-                    sigue &= !ui.button("Cancelar").clicked();
+                    sigue &= !ui.button(tr("Cancelar")).clicked();
                 }
                 Dialogo::Cierre { nombre, ventanas, procesos, .. } => {
                     let (nombre, procesos) = (nombre.clone(), procesos.clone());
-                    if principal(ui, "Cerrar", false).clicked() {
+                    if principal(ui, tr("Cerrar"), false).clicked() {
                         orden = Some((Orden::Cerrar { nombre: nombre.clone(), ventanas: ventanas.clone(), procesos: procesos.clone() }, false));
                     }
-                    if ui.add(Button::new(RichText::new("Forzar").color(k.mal))).clicked() {
+                    if ui.add(Button::new(RichText::new(tr("Forzar")).color(k.mal))).clicked() {
                         orden = Some((Orden::Finalizar { nombre, procesos }, false));
                     }
-                    sigue &= !ui.button("Cancelar").clicked();
+                    sigue &= !ui.button(tr("Cancelar")).clicked();
                 }
             });
         });
@@ -380,7 +387,7 @@ impl App {
             Some((o, true)) => self.en_segundo_plano(ctx, move || {
                 let args = o.con_permiso().unwrap();
                 match acciones::con_permiso(&args.iter().map(|x| x.as_str()).collect::<Vec<_>>()) {
-                    Ok(()) => Respuesta::Hecho("Hecho, con permiso de administrador.".into()),
+                    Ok(()) => Respuesta::Hecho(tr("Hecho, con permiso de administrador.").into()),
                     Err(f) => Respuesta::Mal(o, if f == Fallo::SinPermiso { Fallo::Otro(f.to_string()) } else { f }),
                 }
             }),
@@ -406,11 +413,11 @@ impl App {
                     });
                     if let Some(o) = o {
                         ui.horizontal(|ui| {
-                            if ui.button("Forzar el cierre").on_hover_text("Lo que no hayas guardado se pierde").clicked() {
+                            if ui.button(tr("Forzar el cierre")).on_hover_text(tr("Lo que no hayas guardado se pierde")).clicked() {
                                 orden = Some(o.clone());
                                 fuera = Some(i);
                             }
-                            if ui.button("Dejarlo").clicked() {
+                            if ui.button(tr("Dejarlo")).clicked() {
                                 fuera = Some(i);
                             }
                         });
@@ -433,6 +440,10 @@ impl App {
         }
         if a.tema != self.aj.tema {
             poner_tema(ctx, a.tema);
+        }
+        if a.idioma != self.aj.idioma {
+            crate::idiomas::poner(&a.idioma);
+            vestir(ctx);
         }
         if a.encima != self.aj.encima {
             ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if a.encima { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal }));
@@ -475,7 +486,7 @@ impl eframe::App for App {
         Panel::left("lateral").exact_size(180.0).resizable(false).show_separator_line(false).frame(Frame::new().fill(NOCHE).inner_margin(Margin::same(8))).show(ui, |ui| self.lateral(ui));
         CentralPanel::default().frame(Frame::new().fill(k.fondo).inner_margin(Margin { left: 14, right: 14, top: 14, bottom: 12 })).show(ui, |ui| {
             if self.foto.numero == 0 {
-                ui.centered_and_justified(|ui| ui.label(RichText::new("Encendiendo el farol…").color(k.tenue)));
+                ui.centered_and_justified(|ui| ui.label(RichText::new(tr("Encendiendo el farol…")).color(k.tenue)));
                 return;
             }
             match self.pagina {

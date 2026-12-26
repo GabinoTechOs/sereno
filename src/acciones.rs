@@ -1,5 +1,6 @@
 //! Cerrar, reiniciar, congelar… Antes de tocar un proceso se comprueba que sigue siendo el mismo: Windows reutiliza los números.
 
+use crate::idiomas::{tr, trf};
 use std::os::windows::process::CommandExt;
 use std::time::{Duration, Instant};
 
@@ -56,9 +57,9 @@ impl Fallo {
 impl std::fmt::Display for Fallo {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str(match self {
-            Fallo::SinPermiso => "Hace falta permiso de administrador.",
-            Fallo::Cancelado => "No se ha dado permiso; todo sigue igual.",
-            Fallo::YaNoEsta => "Ya estaba cerrado.",
+            Fallo::SinPermiso => tr("Hace falta permiso de administrador."),
+            Fallo::Cancelado => tr("No se ha dado permiso; todo sigue igual."),
+            Fallo::YaNoEsta => tr("Ya estaba cerrado."),
             Fallo::Otro(t) => t,
         })
     }
@@ -81,24 +82,24 @@ pub fn riesgo(pid: u32, nombre: &str, ruta: &str) -> Riesgo {
     let n = nombre.to_lowercase();
     // Un programa que se llama igual pero vive en otra carpeta no es el de Windows.
     if pid <= 4 || VITALES.contains(&n.as_str()) && (!ruta.contains(":\\") || es_de_windows(ruta)) {
-        return Riesgo::Vital("Es parte del corazón de Windows. Cerrarlo apagaría el equipo de golpe.");
+        return Riesgo::Vital(tr("Es parte del corazón de Windows. Cerrarlo apagaría el equipo de golpe."));
     }
     if critico(pid) {
-        return Riesgo::Vital("Windows lo marca como imprescindible. Cerrarlo provocaría un pantallazo azul.");
+        return Riesgo::Vital(tr("Windows lo marca como imprescindible. Cerrarlo provocaría un pantallazo azul."));
     }
     if pid == std::process::id() {
-        return Riesgo::Cuidado("Soy yo: se cerrará esta ventana.");
+        return Riesgo::Cuidado(tr("Soy yo: se cerrará esta ventana."));
     }
     match n.as_str() {
-        "dwm.exe" => Riesgo::Cuidado("Dibuja las ventanas. La pantalla se quedará en negro un momento."),
-        "explorer.exe" => Riesgo::Cuidado("Es el escritorio y la barra de tareas. Desaparecerán hasta que vuelva a abrirse."),
-        "svchost.exe" => Riesgo::Cuidado("Lleva dentro servicios de Windows. Algo puede dejar de funcionar hasta reiniciar."),
-        "audiodg.exe" => Riesgo::Cuidado("Se cortará el sonido un momento."),
-        "fontdrvhost.exe" | "sihost.exe" | "ctfmon.exe" | "taskhostw.exe" | "runtimebroker.exe" => Riesgo::Cuidado("Es una pieza de Windows. Puede que algo deje de funcionar hasta reiniciar."),
-        "msmpeng.exe" | "mssense.exe" | "nissrv.exe" | "securityhealthservice.exe" => Riesgo::Cuidado("Es la protección contra virus de Windows."),
+        "dwm.exe" => Riesgo::Cuidado(tr("Dibuja las ventanas. La pantalla se quedará en negro un momento.")),
+        "explorer.exe" => Riesgo::Cuidado(tr("Es el escritorio y la barra de tareas. Desaparecerán hasta que vuelva a abrirse.")),
+        "svchost.exe" => Riesgo::Cuidado(tr("Lleva dentro servicios de Windows. Algo puede dejar de funcionar hasta reiniciar.")),
+        "audiodg.exe" => Riesgo::Cuidado(tr("Se cortará el sonido un momento.")),
+        "fontdrvhost.exe" | "sihost.exe" | "ctfmon.exe" | "taskhostw.exe" | "runtimebroker.exe" => Riesgo::Cuidado(tr("Es una pieza de Windows. Puede que algo deje de funcionar hasta reiniciar.")),
+        "msmpeng.exe" | "mssense.exe" | "nissrv.exe" | "securityhealthservice.exe" => Riesgo::Cuidado(tr("Es la protección contra virus de Windows.")),
         // Lo que abre una persona, aunque venga con Windows.
         "cmd.exe" | "powershell.exe" | "notepad.exe" | "mspaint.exe" | "taskmgr.exe" | "conhost.exe" | "mmc.exe" | "regedit.exe" | "charmap.exe" | "control.exe" | "ping.exe" | "werfault.exe" => Riesgo::Libre,
-        _ if es_de_windows(ruta) || ruta.is_empty() => Riesgo::Cuidado("Viene con Windows. Puede que algo deje de funcionar hasta reiniciar."),
+        _ if es_de_windows(ruta) || ruta.is_empty() => Riesgo::Cuidado(tr("Viene con Windows. Puede que algo deje de funcionar hasta reiniciar.")),
         _ => Riesgo::Libre,
     }
 }
@@ -142,7 +143,7 @@ pub fn finalizar(q: Quien) -> Result<(), Fallo> {
             return if WaitForSingleObject(h.0, 0) == WAIT_OBJECT_0 { Ok(()) } else { Err(Fallo::ultimo()) };
         }
         if WaitForSingleObject(h.0, 3000) != WAIT_OBJECT_0 {
-            return Err(Fallo::Otro("Windows no termina de cerrarlo.".into()));
+            return Err(Fallo::Otro(tr("Windows no termina de cerrarlo.").into()));
         }
     }
     Ok(())
@@ -202,7 +203,7 @@ impl Receta {
                     .current_dir(std::path::Path::new(ruta).parent().unwrap_or(std::path::Path::new("C:\\")))
                     .spawn()
                     .map(drop)
-                    .map_err(|e| Fallo::Otro(format!("Se cerró, pero no se ha podido volver a abrir: {e}")))
+                    .map_err(|e| Fallo::Otro(trf("Se cerró, pero no se ha podido volver a abrir: {}", &[&e])))
             }
         }
     }
@@ -221,12 +222,12 @@ fn sin_programa(orden: &str) -> &str {
 /// Cierra con cuidado y vuelve a abrir. Si no se cierra a tiempo (puede estar preguntando si guardar) no se fuerza nada.
 pub fn reiniciar(receta: &Receta, ventanas: &[isize], procesos: &[Quien], espera: Duration) -> Result<(), Fallo> {
     if soy_administrador() {
-        return Err(Fallo::Otro("Ahora mismo tengo permiso de administrador y el programa se abriría también con él. Ábreme de forma normal para reiniciarlo.".into()));
+        return Err(Fallo::Otro(tr("Ahora mismo tengo permiso de administrador y el programa se abriría también con él. Ábreme de forma normal para reiniciarlo.").into()));
     }
     if ventanas.is_empty() {
         finalizar_todos(procesos)?;
     } else if !cerrar(ventanas, espera) {
-        return Err(Fallo::Otro("No se ha cerrado todavía: mira si te pregunta algo. No lo he forzado.".into()));
+        return Err(Fallo::Otro(tr("No se ha cerrado todavía: mira si te pregunta algo. No lo he forzado.").into()));
     }
     // Al cerrar la ventana, el programa puede tardar un poco en irse, o quedarse en segundo plano.
     let t = Instant::now();
@@ -234,7 +235,7 @@ pub fn reiniciar(receta: &Receta, ventanas: &[isize], procesos: &[Quien], espera
         std::thread::sleep(Duration::from_millis(100));
     }
     if procesos.iter().any(|q| vive(*q)) {
-        return Err(Fallo::Otro("Ha cerrado la ventana pero sigue en segundo plano. Finalízalo si quieres empezar de cero.".into()));
+        return Err(Fallo::Otro(tr("Ha cerrado la ventana pero sigue en segundo plano. Finalízalo si quieres empezar de cero.").into()));
     }
     receta.abrir()
 }
@@ -271,7 +272,7 @@ pub fn ejecutar(que: &str, con: &str, verbo: &str) -> Result<(), Fallo> {
 
 pub fn ubicacion(ruta: &str) -> Result<(), Fallo> {
     if !std::path::Path::new(ruta).exists() {
-        return Err(Fallo::Otro("El archivo ya no está en su sitio.".into()));
+        return Err(Fallo::Otro(tr("El archivo ya no está en su sitio.").into()));
     }
     ejecutar("explorer.exe", &format!("/select,\"{ruta}\""), "open")
 }
@@ -317,8 +318,8 @@ pub fn con_permiso(args: &[&str]) -> Result<(), Fallo> {
         GetExitCodeProcess(h.0, &mut c);
         match c {
             0 => Ok(()),
-            SIN_PERMISO => Err(Fallo::Otro("Windows lo protege y no deja ni con permiso de administrador.".into())),
-            ERROR_GEN_FAILURE => Err(Fallo::Otro("Windows no ha dejado hacerlo.".into())),
+            SIN_PERMISO => Err(Fallo::Otro(tr("Windows lo protege y no deja ni con permiso de administrador.").into())),
+            ERROR_GEN_FAILURE => Err(Fallo::Otro(tr("Windows no ha dejado hacerlo.").into())),
             c => Err(Fallo::de(c)),
         }
     }

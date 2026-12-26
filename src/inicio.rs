@@ -1,5 +1,6 @@
 //! Lo que se abre al encender el PC. Desactivar no borra nada: escribe la misma marca que usa Windows, y se puede volver atrás.
 
+use crate::idiomas::tr;
 use std::path::PathBuf;
 
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
@@ -157,7 +158,7 @@ pub fn lista() -> Vec<Entrada> {
             }
             // Al desinstalar, Windows deja aquí restos.
             let Some(app) = app.get_or_insert_with(|| crate::ficha::de_la_familia(&familia)) else { break };
-            v.push(Entrada { sitio: Sitio::Tienda, id: format!("{familia}\\{tarea}"), orden: "Aplicación de Microsoft Store".into(), ficha: format!("app:{app}"), activa: matches!(e, 2 | 4), fija: matches!(e, 3 | 4) });
+            v.push(Entrada { sitio: Sitio::Tienda, id: format!("{familia}\\{tarea}"), orden: tr("Aplicación de Microsoft Store").into(), ficha: format!("app:{app}"), activa: matches!(e, 2 | 4), fija: matches!(e, 3 | 4) });
         }
     }
     v
@@ -184,9 +185,9 @@ fn marca(si: bool) -> [u8; 12] {
 
 pub fn cambiar(sitio: Sitio, id: &str, si: bool) -> Result<(), Fallo> {
     // Solo se toca algo que esté en la lista: esta función también se llama con permiso de administrador.
-    let e = lista().into_iter().find(|e| e.sitio == sitio && e.id == id).ok_or_else(|| Fallo::Otro("Ya no está en la lista de inicio.".into()))?;
+    let e = lista().into_iter().find(|e| e.sitio == sitio && e.id == id).ok_or_else(|| Fallo::Otro(tr("Ya no está en la lista de inicio.").into()))?;
     if e.fija {
-        return Err(Fallo::Otro("Lo ha fijado quien administra este equipo.".into()));
+        return Err(Fallo::Otro(tr("Lo ha fijado quien administra este equipo.").into()));
     }
     if sitio == Sitio::Tienda {
         return poner(HKEY_CURRENT_USER, &format!("{TIENDA}\\{id}"), "State", REG_DWORD, &(if si { 2u32 } else { 1 }).to_le_bytes());

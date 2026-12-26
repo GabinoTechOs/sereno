@@ -3,6 +3,7 @@
 //! La temperatura del procesador no está: Windows no la da sin instalar un controlador. Tampoco se lee la
 //! «zona térmica» de la placa, que en algunos equipos deja el procesador clavado a baja velocidad.
 
+use crate::idiomas::{tr, trf};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, channel};
@@ -172,8 +173,8 @@ fn modulos(mut t: &[u8]) -> String {
     }
     match (puestos, velocidad) {
         (0, _) => String::new(),
-        (_, 0) => format!("{puestos} de {huecos} ranuras ocupadas"),
-        _ => format!("{velocidad} MT/s · {puestos} de {huecos} ranuras ocupadas"),
+        (_, 0) => trf("{} de {} ranuras ocupadas", &[&puestos, &huecos]),
+        _ => trf("{} MT/s · {} de {} ranuras ocupadas", &[&velocidad, &puestos, &huecos]),
     }
 }
 
@@ -357,9 +358,9 @@ impl Red {
                 let antes = vieja.iter_mut().find(|x| x.0 == id).and_then(|x| x.2.take());
                 let tipo = match f.Type {
                     71 => "Wi-Fi",
-                    6 => "Cable",
-                    243 | 244 => "Móvil",
-                    _ => "Red",
+                    6 => tr("Cable"),
+                    243 | 244 => tr("Móvil"),
+                    _ => tr("Red"),
                 };
                 self.v.push((id, Tarjeta { nombre: texto(&f.Description), tipo, velocidad: f.ReceiveLinkSpeed, ..Default::default() }, antes));
             }
@@ -435,12 +436,12 @@ fn partir(x: &str) -> Option<(u32, u32, u32, &str)> {
 fn motor(x: &str) -> &'static str {
     match x {
         "3D" => "3D",
-        "Copy" => "Copia",
-        "VideoDecode" => "Ver vídeo",
-        "VideoEncode" => "Crear vídeo",
-        "VideoProcessing" => "Procesar vídeo",
-        x if x.starts_with("Compute") || x.starts_with("Cuda") => "Cálculo",
-        _ => "Otros",
+        "Copy" => tr("Copia"),
+        "VideoDecode" => tr("Ver vídeo"),
+        "VideoEncode" => tr("Crear vídeo"),
+        "VideoProcessing" => tr("Procesar vídeo"),
+        x if x.starts_with("Compute") || x.starts_with("Cuda") => tr("Cálculo"),
+        _ => tr("Otros"),
     }
 }
 

@@ -55,6 +55,15 @@ pub fn vestir(ctx: &Context) {
             f.font_data.insert(nombre.into(), Arc::new(FontData::from_owned(datos)));
             lista.insert(0, nombre.into());
         }
+        let extra = crate::idiomas::actual().letra[(nombre == "negrita") as usize];
+        if !extra.is_empty()
+            && let Ok(datos) = std::fs::read(carpeta.join(extra))
+        {
+            // Nirmala trae la negrita en el mismo archivo.
+            let cual = (nombre == "negrita" && extra.starts_with("Nirmala")) as u32;
+            f.font_data.insert(format!("{nombre}+"), Arc::new(FontData { index: cual, ..FontData::from_owned(datos) }));
+            lista.insert(1, format!("{nombre}+"));
+        }
         f.families.insert(if nombre == "texto" { FontFamily::Proportional } else { FontFamily::Name(nombre.into()) }, lista);
     }
     ctx.set_fonts(f);

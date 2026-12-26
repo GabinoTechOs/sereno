@@ -1,3 +1,4 @@
+use crate::idiomas::trf;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ pub enum Tema {
 #[serde(default)]
 pub struct Ajustes {
     pub tema: Tema,
+    /// Código del idioma; vacío es el de Windows.
+    pub idioma: String,
     /// Milisegundos entre lecturas; 0 es en pausa.
     pub ritmo: u32,
     pub encima: bool,
@@ -22,7 +25,7 @@ pub struct Ajustes {
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Ajustes { tema: Tema::Sistema, ritmo: 1000, encima: false, orden: 1 }
+        Ajustes { tema: Tema::Sistema, idioma: String::new(), ritmo: 1000, encima: false, orden: 1 }
     }
 }
 
@@ -54,7 +57,7 @@ impl Ajustes {
 
     pub fn guardar(&self) -> Result<(), String> {
         let (r, n) = (carpeta().join("ajustes.json"), carpeta().join("ajustes.json.nuevo"));
-        std::fs::write(&n, serde_json::to_string_pretty(self).unwrap()).and_then(|_| std::fs::rename(&n, &r)).map_err(|e| format!("No se pudieron guardar los ajustes: {e}"))
+        std::fs::write(&n, serde_json::to_string_pretty(self).unwrap()).and_then(|_| std::fs::rename(&n, &r)).map_err(|e| trf("No se pudieron guardar los ajustes: {}", &[&e]))
     }
 }
 

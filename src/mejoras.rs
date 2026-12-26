@@ -1,6 +1,7 @@
 //! Ajustes de Windows que se notan. Todo es del usuario: no pide administrador ni toca Defender, las actualizaciones o los servicios.
 //! Antes de cambiar nada se apunta cómo estaba, y apagar la mejora lo deja exactamente igual.
 
+use crate::idiomas::{tr, trf};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
@@ -70,7 +71,7 @@ fn numero(g: &GUID) -> String {
 }
 
 fn mal(e: u32) -> Fallo {
-    if e == 5 { Fallo::Otro("Quien administra este equipo no deja cambiarlo.".into()) } else { Fallo::Otro(format!("Windows no ha dejado cambiarlo (error {e}).")) }
+    if e == 5 { Fallo::Otro(tr("Quien administra este equipo no deja cambiarlo.").into()) } else { Fallo::Otro(trf("Windows no ha dejado cambiarlo (error {}).", &[&e])) }
 }
 
 fn teclas() -> Result<STICKYKEYS, Fallo> {
@@ -106,7 +107,7 @@ impl Valor {
                     let mut nada = 0u32;
                     let e = PowerReadFriendlyName(std::ptr::null_mut(), &ALTO, std::ptr::null(), std::ptr::null(), std::ptr::null_mut(), &mut nada);
                     if e != 0 {
-                        return Err(Fallo::Otro("Este equipo no trae ese plan de energía.".into()));
+                        return Err(Fallo::Otro(tr("Este equipo no trae ese plan de energía.").into()));
                     }
                     let mut p = std::ptr::null_mut();
                     match PowerGetActiveScheme(std::ptr::null_mut(), &mut p) {
@@ -155,7 +156,7 @@ impl Valor {
 
     fn poner(self, x: &Option<String>) -> Result<(), Fallo> {
         const AVISAR: u32 = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
-        let raro = || Fallo::Otro("Lo guardado no se entiende, así que no se ha tocado.".into());
+        let raro = || Fallo::Otro(tr("Lo guardado no se entiende, así que no se ha tocado.").into());
         let bien = |x: i32| if x == 0 { Err(Fallo::ultimo()) } else { Ok(()) };
         unsafe {
             if let Registro(ruta, nombre, ..) = self {
@@ -204,15 +205,15 @@ static TURNO: Mutex<()> = Mutex::new(());
 
 fn apuntes(r: &Path) -> Result<Apuntes, Fallo> {
     match std::fs::read(r) {
-        Ok(t) => serde_json::from_slice(&t).map_err(|_| Fallo::Otro(format!("No se entiende {}. No se ha cambiado nada.", r.display()))),
+        Ok(t) => serde_json::from_slice(&t).map_err(|_| Fallo::Otro(trf("No se entiende {}. No se ha cambiado nada.", &[&r.display()]))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Apuntes::new()),
-        Err(e) => Err(Fallo::Otro(format!("No se pudo leer {}: {e}", r.display()))),
+        Err(e) => Err(Fallo::Otro(trf("No se pudo leer {}: {}", &[&r.display(), &e]))),
     }
 }
 
 fn guardar(r: &Path, a: &Apuntes) -> Result<(), Fallo> {
     let n = r.with_extension("nuevo");
-    std::fs::write(&n, serde_json::to_string_pretty(a).unwrap()).and_then(|_| std::fs::rename(&n, r)).map_err(|e| Fallo::Otro(format!("No se pudo apuntar cómo estaba, así que no se ha tocado: {e}")))
+    std::fs::write(&n, serde_json::to_string_pretty(a).unwrap()).and_then(|_| std::fs::rename(&n, r)).map_err(|e| Fallo::Otro(trf("No se pudo apuntar cómo estaba, así que no se ha tocado: {}", &[&e])))
 }
 
 impl Mejora {

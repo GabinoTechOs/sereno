@@ -1,5 +1,6 @@
 //! Qué está frenando el PC, en palabras normales. Son reglas fijas sobre los últimos segundos: no adivina nada.
 
+use crate::idiomas::{tr, trf};
 use std::sync::Arc;
 
 use crate::formato::{gigas, tanto};
@@ -60,20 +61,20 @@ pub fn diagnosticar(f: &Foto, ultimos: &[Arc<Punto>], c: &Contexto) -> Vec<Halla
         m.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))
     };
     let clave = |nombre: &str| f.grupos.iter().find(|g| g.nombre == nombre).map(|g| g.clave.clone());
-    let ver = |nombre: &str, i: usize| Some(("Ver", clave(nombre).map_or(Ir::Ordenar(i), Ir::Programa)));
+    let ver = |nombre: &str, i: usize| Some((tr("Ver"), clave(nombre).map_or(Ir::Ordenar(i), Ir::Programa)));
 
     for g in f.grupos.iter().filter(|g| g.ventanas.iter().any(|v| v.colgada)) {
-        v.push(Hallazgo { nivel: Nivel::Grave, titulo: format!("{} no responde", g.nombre), detalle: "Dale unos segundos: a veces vuelve. Si no, ciérralo desde aquí.".into(), boton: Some(("Ver", Ir::Programa(g.clave.clone()))) });
+        v.push(Hallazgo { nivel: Nivel::Grave, titulo: trf("{} no responde", &[&g.nombre]), detalle: tr("Dale unos segundos: a veces vuelve. Si no, ciérralo desde aquí.").into(), boton: Some((tr("Ver"), Ir::Programa(g.clave.clone()))) });
     }
     let cpu = media(0);
     if let Some((nombre, x)) = peor(0) {
         if cpu > 85.0 {
-            v.push(Hallazgo { nivel: Nivel::Grave, titulo: "El procesador va a tope".into(), detalle: format!("Está al {}. Lo que más usa: {nombre}, con el {}.", tanto(cpu), tanto(x)), boton: ver(nombre, 0) });
+            v.push(Hallazgo { nivel: Nivel::Grave, titulo: tr("El procesador va a tope").into(), detalle: trf("Está al {}. Lo que más usa: {}, con el {}.", &[&tanto(cpu), &nombre, &tanto(x)]), boton: ver(nombre, 0) });
         } else if x > 25.0 && peor(4).is_some_and(|g| g.0 == nombre && g.1 > 30.0) {
             // Mucho procesador y mucha gráfica a la vez: un juego o un programa de vídeo o 3D.
-            v.push(Hallazgo { nivel: Nivel::Consejo, titulo: format!("{nombre} es lo que más trabaja"), detalle: format!("Usa el {} del procesador y el {} de la gráfica. En un juego o al crear vídeo es lo normal.", tanto(x), tanto(peor(4).unwrap().1)), boton: ver(nombre, 0) });
+            v.push(Hallazgo { nivel: Nivel::Consejo, titulo: trf("{} es lo que más trabaja", &[&nombre]), detalle: trf("Usa el {} del procesador y el {} de la gráfica. En un juego o al crear vídeo es lo normal.", &[&tanto(x), &tanto(peor(4).unwrap().1)]), boton: ver(nombre, 0) });
         } else if x > 25.0 {
-            v.push(Hallazgo { nivel: Nivel::Atento, titulo: format!("{nombre} usa mucho procesador"), detalle: format!("El {} de media en los últimos segundos. Si no le has pedido nada pesado, reiniciarlo suele arreglarlo.", tanto(x)), boton: ver(nombre, 0) });
+            v.push(Hallazgo { nivel: Nivel::Atento, titulo: trf("{} usa mucho procesador", &[&nombre]), detalle: trf("El {} de media en los últimos segundos. Si no le has pedido nada pesado, reiniciarlo suele arreglarlo.", &[&tanto(x)]), boton: ver(nombre, 0) });
         }
     }
     let m = &f.memoria;
@@ -82,34 +83,34 @@ pub fn diagnosticar(f: &Foto, ultimos: &[Arc<Punto>], c: &Contexto) -> Vec<Halla
         let mut g: Vec<_> = f.grupos.iter().collect();
         g.sort_by_key(|g| std::cmp::Reverse(g.uso.memoria));
         let lista = g.iter().take(3).map(|g| format!("{} ({})", g.nombre, gigas(g.uso.memoria as f64))).collect::<Vec<_>>().join(", ");
-        v.push(Hallazgo { nivel: if lleno > 93.0 { Nivel::Grave } else { Nivel::Atento }, titulo: "Queda poca memoria".into(), detalle: format!("Libre: {} de {}. Lo que más ocupa: {lista}.", gigas(m.libre as f64), gigas(m.total as f64)), boton: Some(("Ver", Ir::Ordenar(1))) });
+        v.push(Hallazgo { nivel: if lleno > 93.0 { Nivel::Grave } else { Nivel::Atento }, titulo: tr("Queda poca memoria").into(), detalle: trf("Libre: {} de {}. Lo que más ocupa: {}.", &[&gigas(m.libre as f64), &gigas(m.total as f64), &lista]), boton: Some((tr("Ver"), Ir::Ordenar(1))) });
     }
     if media(2) > 85.0 {
         let quien = peor(2).filter(|x| x.1 > 1e6);
         let d = f.discos.iter().max_by(|a, b| a.activo.total_cmp(&b.activo));
         let cual = d.map(|d| if d.letras.is_empty() { d.nombre.clone() } else { d.letras.clone() }).unwrap_or_default();
-        v.push(Hallazgo { nivel: Nivel::Atento, titulo: format!("El disco {cual} no da abasto"), detalle: quien.map_or("Abrir programas y archivos irá más lento hasta que acabe.".into(), |q| format!("Lo que más lee y escribe: {}. Abrir programas irá más lento hasta que acabe.", q.0)), boton: Some(("Ver", Ir::Ordenar(2))) });
+        v.push(Hallazgo { nivel: Nivel::Atento, titulo: trf("El disco {} no da abasto", &[&cual]), detalle: quien.map_or(tr("Abrir programas y archivos irá más lento hasta que acabe.").into(), |q| trf("Lo que más lee y escribe: {}. Abrir programas irá más lento hasta que acabe.", &[&q.0])), boton: Some((tr("Ver"), Ir::Ordenar(2))) });
     }
     if media(4) > 90.0
         && let Some((nombre, _)) = peor(4)
     {
-        v.push(Hallazgo { nivel: Nivel::Consejo, titulo: "La gráfica trabaja al máximo".into(), detalle: format!("La usa {nombre}. En un juego o al crear vídeo es lo normal."), boton: ver(nombre, 4) });
+        v.push(Hallazgo { nivel: Nivel::Consejo, titulo: tr("La gráfica trabaja al máximo").into(), detalle: trf("La usa {}. En un juego o al crear vídeo es lo normal.", &[&nombre]), boton: ver(nombre, 4) });
     }
     for g in f.graficas.iter().filter(|g| g.grados.is_some_and(|x| x >= 85.0)) {
-        v.push(Hallazgo { nivel: Nivel::Atento, titulo: "La gráfica está muy caliente".into(), detalle: format!("{:.0} °C. Mira que los ventiladores giren y no haya polvo.", g.grados.unwrap()), boton: None });
+        v.push(Hallazgo { nivel: Nivel::Atento, titulo: tr("La gráfica está muy caliente").into(), detalle: trf("{} °C. Mira que los ventiladores giren y no haya polvo.", &[&format_args!("{:.0}", g.grados.unwrap())]), boton: None });
     }
     for d in f.discos.iter().filter(|d| d.grados.is_some_and(|x| x >= 72.0)) {
-        v.push(Hallazgo { nivel: Nivel::Atento, titulo: format!("El disco {} está muy caliente", d.letras), detalle: format!("{:.0} °C. Con calor va más lento para protegerse.", d.grados.unwrap()), boton: None });
+        v.push(Hallazgo { nivel: Nivel::Atento, titulo: trf("El disco {} está muy caliente", &[&d.letras]), detalle: trf("{} °C. Con calor va más lento para protegerse.", &[&format_args!("{:.0}", d.grados.unwrap())]), boton: None });
     }
     let (libre, total) = c.espacio;
     if total > 0 && (libre as f64) < (total as f64 * 0.1).min(20e9) {
-        v.push(Hallazgo { nivel: Nivel::Atento, titulo: "El disco de Windows está casi lleno".into(), detalle: format!("Quedan {}. Windows necesita sitio libre para actualizarse e ir rápido.", gigas(libre as f64)), boton: Some(("Liberar espacio", Ir::Limpieza)) });
+        v.push(Hallazgo { nivel: Nivel::Atento, titulo: tr("El disco de Windows está casi lleno").into(), detalle: trf("Quedan {}. Windows necesita sitio libre para actualizarse e ir rápido.", &[&gigas(libre as f64)]), boton: Some((tr("Liberar espacio"), Ir::Limpieza)) });
     }
     if c.encendido_horas >= 24 * 10 {
-        v.push(Hallazgo { nivel: Nivel::Consejo, titulo: format!("Lleva {} días sin reiniciarse", c.encendido_horas / 24), detalle: "Usa «Reiniciar» y no «Apagar»: al apagar, Windows guarda parte de su estado y no empieza de cero.".into(), boton: None });
+        v.push(Hallazgo { nivel: Nivel::Consejo, titulo: trf("Lleva {} días sin reiniciarse", &[&(c.encendido_horas / 24)]), detalle: tr("Usa «Reiniciar» y no «Apagar»: al apagar, Windows guarda parte de su estado y no empieza de cero.").into(), boton: None });
     }
     if c.al_inicio > 12 {
-        v.push(Hallazgo { nivel: Nivel::Consejo, titulo: format!("{} programas se abren al encender", c.al_inicio), detalle: "Si el PC tarda en estar listo, quita los que no uses. Se puede volver atrás.".into(), boton: Some(("Elegir", Ir::Inicio)) });
+        v.push(Hallazgo { nivel: Nivel::Consejo, titulo: trf("{} programas se abren al encender", &[&c.al_inicio]), detalle: tr("Si el PC tarda en estar listo, quita los que no uses. Se puede volver atrás.").into(), boton: Some((tr("Elegir"), Ir::Inicio)) });
     }
     v.sort_by_key(|h| h.nivel);
     v

@@ -1,5 +1,6 @@
 //! El personaje: un farol de sereno. Su luz y su mirada dicen cómo va el PC desde cualquier página.
 
+use crate::idiomas::tr;
 use eframe::egui::*;
 
 use super::App;
@@ -28,11 +29,11 @@ impl Animo {
 
     pub fn dice(self) -> &'static str {
         match self {
-            Animo::Tranquilo => "Todo sereno",
-            Animo::Ocupado => "Hay faena, todo bien",
-            Animo::Atento => "He visto algo",
-            Animo::Alarmado => "¡Mira esto!",
-            Animo::Dormido => "Echando una siesta",
+            Animo::Tranquilo => tr("Todo sereno"),
+            Animo::Ocupado => tr("Hay faena, todo bien"),
+            Animo::Atento => tr("He visto algo"),
+            Animo::Alarmado => tr("¡Mira esto!"),
+            Animo::Dormido => tr("Echando una siesta"),
         }
     }
 }

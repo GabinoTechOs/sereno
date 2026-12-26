@@ -1,5 +1,6 @@
 //! Lo primero que se ve: si va todo bien y, si no, por qué.
 
+use crate::idiomas::{tr, trf};
 use eframe::egui::*;
 
 use super::estilo::*;
@@ -45,14 +46,18 @@ impl App {
                 let (r, s) = ui.allocate_exact_size(vec2(ancho, 74.0), Sense::click());
                 let aqui = self.pagina == Pagina::Programas && self.aj.orden == i + 1;
                 let valor = cifra(i, u.v[i]);
-                s.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}: {valor}", MEDIDAS[i])));
+                s.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}: {valor}", tr(MEDIDAS[i]))));
                 let p = ui.painter();
                 p.rect(r, 10.0, if s.hovered() { k.realce } else { k.hoja }, Stroke::new(if aqui { 2.0 } else { 1.0 }, if aqui { k.medidas[i] } else { k.linea }), StrokeKind::Inside);
-                mini(ui, Rect::from_min_max(pos2(r.left() + 3.0, r.top() + 42.0), r.max - vec2(3.0, 4.0)), ultimos.iter().map(|p| (p.hora, p.v[i])).collect(), k.medidas[i], techo(i, &ultimos));
+                // Si no caben en una línea, la cifra baja debajo del nombre.
+                let junto = ancho > 172.0;
+                let izq = if junto { r.left() + 3.0 } else { r.left() + ancho * 0.55 };
+                mini(ui, Rect::from_min_max(pos2(izq, r.top() + 42.0), r.max - vec2(3.0, 4.0)), ultimos.iter().map(|p| (p.hora, p.v[i])).collect(), k.medidas[i], techo(i, &ultimos));
                 ui.painter().circle_filled(pos2(r.left() + 14.0, r.top() + 18.0), 4.0, k.medidas[i]);
-                escribir(ui, pos2(r.left() + 24.0, r.top() + 18.0), Align2::LEFT_CENTER, MEDIDAS[i], FontId::proportional(13.0), k.tenue, ancho - 100.0);
-                escribir(ui, pos2(r.right() - 11.0, r.top() + 18.0), Align2::RIGHT_CENTER, &valor, negrita(17.0), k.tinta, 90.0);
-                if s.on_hover_text(format!("Ver quién usa más: {}", MEDIDAS[i].to_lowercase())).clicked() {
+                escribir(ui, pos2(r.left() + 24.0, r.top() + 18.0), Align2::LEFT_CENTER, tr(MEDIDAS[i]), FontId::proportional(13.0), k.tenue, if junto { ancho - 100.0 } else { ancho - 30.0 });
+                let (donde, lado) = if junto { (pos2(r.right() - 11.0, r.top() + 18.0), Align2::RIGHT_CENTER) } else { (pos2(r.left() + 10.0, r.top() + 46.0), Align2::LEFT_CENTER) };
+                escribir(ui, donde, lado, &valor, negrita(if junto { 17.0 } else { 15.0 }), k.tinta, 90.0);
+                if s.on_hover_text(trf("Ver quién usa más: {}", &[&(tr(MEDIDAS[i]).to_lowercase())])).clicked() {
                     elegida = Some(i);
                 }
             }
@@ -67,13 +72,14 @@ impl App {
         let animo = self.animo();
         let hora = super::graficas::hora_local(std::time::SystemTime::now());
         let hora = hora.rsplit_once(':').map_or("", |h| h.0);
+        let canto = if hora.starts_with("1:") { trf("La {} y todo sereno", &[&hora]) } else { trf("Las {} y todo sereno", &[&hora]) };
         let (t, frase) = match animo {
-            Animo::Dormido => ("He parado la ronda".to_string(), "No miro el equipo hasta que me despiertes en Ajustes."),
+            Animo::Dormido => (tr("He parado la ronda").to_string(), tr("No miro el equipo hasta que me despiertes en Ajustes.")),
             // Como cantaban los serenos al dar la hora.
-            Animo::Tranquilo => (format!("{} {hora} y todo sereno", if hora.starts_with("1:") { "La" } else { "Las" }), "Tu PC descansa. No hay nada que hacer."),
-            Animo::Ocupado => (format!("{} {hora} y todo sereno", if hora.starts_with("1:") { "La" } else { "Las" }), "Hay faena, pero tu PC va sobrado."),
-            Animo::Atento => ("He visto algo".into(), "No es grave, pero échale un ojo."),
-            Animo::Alarmado => ("Algo está frenando tu PC".into(), "Yo empezaría por lo primero de la lista."),
+            Animo::Tranquilo => (canto.clone(), tr("Tu PC descansa. No hay nada que hacer.")),
+            Animo::Ocupado => (canto.clone(), tr("Hay faena, pero tu PC va sobrado.")),
+            Animo::Atento => (tr("He visto algo").into(), tr("No es grave, pero échale un ojo.")),
+            Animo::Alarmado => (tr("Algo está frenando tu PC").into(), tr("Yo empezaría por lo primero de la lista.")),
         };
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(62.0, 62.0), Sense::hover());
@@ -117,7 +123,7 @@ impl App {
                 });
             }
             ui.add_space(4.0);
-            ui.label(fuerte("Quién está usando el PC", 16.0));
+            ui.label(fuerte(tr("Quién está usando el PC"), 16.0));
             self.los_que_mas(ui, &mut ir);
             if let Some(a) = ir {
                 self.ir(ui.ctx(), a);
@@ -135,7 +141,7 @@ impl App {
                     hoja(ui, |ui| {
                         ui.set_width(ancho - 30.0);
                         ui.spacing_mut().item_spacing.y = 3.0;
-                        ui.label(RichText::new(MEDIDAS[i]).color(k.tenue));
+                        ui.label(RichText::new(tr(MEDIDAS[i])).color(k.tenue));
                         let valor = |g: &crate::muestreo::Grupo| [g.uso.cpu, g.uso.memoria as f32, 0.0, 0.0, g.uso.gpu][i];
                         let mut v: Vec<_> = foto.grupos.iter().collect();
                         v.sort_by(|a, b| valor(b).total_cmp(&valor(a)));
