@@ -373,7 +373,12 @@ mod pruebas {
         assert_eq!(finalizar((q.0, q.1 - 1)), Err(Fallo::YaNoEsta), "otro proceso con el mismo número");
         assert!(vive(q));
         congelar(q, true).unwrap();
-        assert!(crate::sistema::nt::procesos(&mut vec![]).iter().any(|p| p.pid == q.0 && p.suspendido));
+        // Los hilos no se paran en el mismo instante en que se pide.
+        let parado = || crate::sistema::nt::procesos(&mut vec![]).iter().any(|p| p.pid == q.0 && p.suspendido);
+        assert!((0..40).any(|_| parado() || {
+            std::thread::sleep(Duration::from_millis(50));
+            false
+        }));
         congelar(q, false).unwrap();
         calmar(q, true).unwrap();
         assert!(tranquilo(q.0));
