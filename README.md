@@ -6,7 +6,7 @@ Gratis, en diez idiomas, sin cuenta, sin instalar nada y sin conectarse a intern
 
 *[English below](#english)*
 
-![Página de rendimiento, con la gráfica del procesador](docs/rendimiento.png)
+![Resumen: el farol dice que todo va bien, y debajo quién usa el PC](docs/resumen.png)
 
 > **Versión de prueba.** Funciona en el PC donde se ha hecho (Windows 11, Ryzen 7 5800X, gráfica NVIDIA). Falta probar a fondo lo que pide administrador y quitar programas. Si algo falla en el tuyo, [cuéntalo](https://github.com/GabinoTechOs/sereno/issues).
 
@@ -29,7 +29,9 @@ No está firmado, así que Windows puede avisar de que el editor es desconocido.
 - **Al encender** y **Servicios.** Se apagan y se vuelven a encender; no se borra nada.
 - **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows; esos se recuperan instalándolos otra vez desde la Tienda, sin lo que tuvieran guardado.
 
-![Servicios que casi nadie usa, cada uno con su explicación](docs/servicios.png)
+| Rendimiento | Mejoras | Servicios que casi nadie usa |
+|---|---|---|
+| ![Gráfica del procesador](docs/rendimiento.png) | ![Cambios de Windows con su interruptor](docs/mejoras.png) | ![Servicios que se pueden apagar, cada uno con su explicación](docs/servicios.png) |
 
 ## Usar
 
