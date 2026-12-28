@@ -20,7 +20,7 @@ Diciembre de 2026. Los demás programas se han mirado solo como referencia: no h
 - La lista no se mueve bajo el ratón, y cerrar deja guardar antes.
 - Sin controladores, servicios ni instalación.
 
-En qué no: Argus guarda 30 días y este solo la última hora. System Informer da mucho más detalle técnico.
+En qué no: Argus tiene más funciones técnicas. La comparación completa está en [argus.md](argus.md).
 
 ## Cifras comparadas con las de Windows
 
