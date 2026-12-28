@@ -737,7 +737,8 @@ mod pruebas {
     fn se_leen_las_de_verdad() {
         for m in MEJORAS {
             println!("{}: {:?} {:?}", m.id, m.puesta(), m.valores.iter().map(|v| v.leer().ok().flatten()).collect::<Vec<_>>());
-            assert!(m.puesta().is_some() || m.id == "energia" || m.grupo == SERVICIOS, "{}", m.id);
+            let sobra = SOLO_11.contains(&m.id) && !es_11();
+            assert!(m.puesta().is_some() != sobra || m.id == "energia" || m.grupo == SERVICIOS, "{}", m.id);
             assert_eq!(MEJORAS.iter().filter(|x| x.id == m.id).count(), 1);
             assert!(SOLO_11.iter().all(|i| MEJORAS.iter().any(|m| m.id == *i)));
             for v in m.valores {
