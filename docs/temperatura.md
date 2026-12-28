@@ -34,7 +34,7 @@ La ventana de Sereno sigue sin permiso de administrador.
 
 Los AMD con núcleos Zen: Ryzen, Threadripper y EPYC. Sale la misma cifra que AMD llama Tctl/Tdie. En los primeros Ryzen acabados en X se resta lo que AMD suma a propósito.
 
-Probado en un Ryzen 7 5800X con el aislamiento del núcleo encendido: 69 °C antes de añadir carga, 79 °C con ella y 72 °C a los veinte segundos de quitarla. Falta compararlo con otra herramienta. El resto queda sin probar. Los Intel no están.
+Probado en un Ryzen 7 5800X con el aislamiento del núcleo encendido: da lo mismo que MSI Afterburner 4.6.7, leídos casi a la vez. Con el PC al 45 %, unos 70 °C; con más carga, 80 °C. Se separan 0,3 °C como mucho, y 0,7 °C mientras se enfría deprisa. El resto queda sin probar. Los Intel no están.
 
 Se lee dos veces seguidas. Si las dos no se parecen, o la cifra no tiene sentido, sale «—».
 
