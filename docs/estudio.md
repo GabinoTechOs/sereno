@@ -18,7 +18,7 @@ Diciembre de 2026. Los demás programas se han mirado solo como referencia: no h
 - Dice en palabras sencillas qué frena el PC y qué es cada proceso.
 - Muestra la red de cada programa sin administrador.
 - La lista no se mueve bajo el ratón, y cerrar deja guardar antes.
-- Sin controladores, servicios ni instalación.
+- Sin controladores, servicios ni instalación, salvo que se encienda la [temperatura del procesador](temperatura.md).
 
 En qué no: Argus tiene más funciones técnicas. La comparación completa está en [argus.md](argus.md).
 

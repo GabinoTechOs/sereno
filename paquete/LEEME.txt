@@ -5,4 +5,6 @@ Sereno - un administrador de tareas que se entiende. Para Windows 11.
 
 No cambia nada de tu PC hasta que tú lo enciendas.
 
-Para quitarlo: en Ajustes y en Mejoras pulsa "Dejarlo todo como estaba" y borra la carpeta.
+SerenoTermometro.exe solo se usa si enciendes la temperatura del procesador. No hace falta abrirlo.
+
+Para quitarlo: si encendiste la temperatura del procesador, apágala en Ajustes. Después, en Ajustes y en Mejoras pulsa "Dejarlo todo como estaba" y borra la carpeta.

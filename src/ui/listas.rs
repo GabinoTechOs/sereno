@@ -443,6 +443,7 @@ impl App {
                 }
             });
             if !crate::tienda::es() {
+                self.termometro(ui);
                 self.versiones(ui, &mut a);
             }
             ui.horizontal_wrapped(|ui| {
@@ -453,7 +454,7 @@ impl App {
                     self.abrir_web(super::bienvenida::PAGINA_DEL_PROYECTO);
                 }
             });
-            let red = if crate::tienda::es() { tr("No se conecta a internet.") } else { tr("Solo se conecta a internet para buscar versiones nuevas, y si tú quieres.") };
+            let red = if crate::tienda::es() { tr("No se conecta a internet.") } else { tr("Solo se conecta a internet si tú quieres: para buscar versiones nuevas o descargar PawnIO.") };
             ui.label(RichText::new(format!("{} {} · {} · {red}", crate::NOMBRE, env!("CARGO_PKG_VERSION"), tr("Software libre (MIT)"))).small().color(k.tenue));
         });
         let monitor = a.monitor && !self.aj.monitor;

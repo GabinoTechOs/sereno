@@ -57,7 +57,7 @@ impl App {
         let suave = self.suave(ui.ctx());
         // Nombre, segunda línea, valores y techo de cada aparato.
         let mut v = vec![
-            (Que::Procesador, tr("Procesador").to_string(), format!("{} · {} GHz", tanto(f.cpu), coma(format!("{:.2}", f.mhz / 1000.0))), 0, sacar(&minuto, |p| Some(p.v[0])), 100.0),
+            (Que::Procesador, tr("Procesador").to_string(), format!("{} · {} GHz{}", tanto(f.cpu), coma(format!("{:.2}", f.mhz / 1000.0)), f.grados.and_then(|g| g.ok()).map_or(String::new(), |g| format!(" · {g:.0} °C"))), 0, sacar(&minuto, |p| Some(p.v[0])), 100.0),
             (Que::Memoria, tr("Memoria").into(), trf("{} de {}", &[&gigas(f.memoria.usada() as f64), &gigas(f.memoria.total as f64)]), 1, sacar(&minuto, |p| Some(p.v[1])), 100.0),
         ];
         for (i, d) in f.discos.iter().enumerate() {
@@ -177,7 +177,7 @@ impl App {
                 }
                 ui.add_space(10.0);
                 let encendido = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000;
-                datos(ui, &[
+                let mut v = vec![
                     (tr("Uso"), tanto(f.cpu)),
                     (tr("Velocidad"), coma(format!("{:.2} GHz", f.mhz / 1000.0))),
                     (tr("Velocidad base"), coma(format!("{:.2} GHz", fijo.base_mhz as f32 / 1000.0))),
@@ -185,9 +185,25 @@ impl App {
                     (tr("Procesos"), f.procesos.len().to_string()),
                     (tr("Hilos abiertos"), f.procesos.iter().map(|p| p.hilos).sum::<u32>().to_string()),
                     (tr("Encendido desde hace"), duracion(encendido)),
-                ]);
+                ];
+                if let Some(g) = f.grados {
+                    v.push((tr("Temperatura"), g.map_or("—".into(), |g| format!("{g:.0} °C"))));
+                }
+                datos(ui, &v);
                 ui.add_space(8.0);
-                ui.label(RichText::new(tr("La temperatura del procesador no sale porque Windows no la da sin instalar un controlador, y este programa no instala ninguno.")).small().color(k.tenue));
+                match f.grados {
+                    Some(Err(x)) => _ = ui.label(RichText::new(crate::temperatura::motivo(x)).small().color(k.tenue)),
+                    None if crate::temperatura::se_puede() => {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(tr("Windows no da la temperatura del procesador.")).small().color(k.tenue));
+                            if ui.add_enabled(!self.termometro_ocupado, Button::new(tr("Cómo verla…")).small()).clicked() {
+                                self.termometro = Some(super::termometro::Pregunta::Poner);
+                            }
+                        });
+                    }
+                    None => _ = ui.label(RichText::new(tr("La temperatura del procesador no sale: Windows no la da.")).small().color(k.tenue)),
+                    _ => {}
+                }
             }
             Que::Memoria => {
                 let t = f.memoria.total as f32;

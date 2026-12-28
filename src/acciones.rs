@@ -27,6 +27,8 @@ pub enum Fallo {
     /// El usuario ha dicho que no en la ventana de permiso.
     Cancelado,
     YaNoEsta,
+    /// Está hecho, pero falta reiniciar el PC.
+    Reiniciar,
     Otro(String),
 }
 
@@ -36,6 +38,7 @@ impl Fallo {
             SIN_PERMISO => Fallo::SinPermiso,
             ERROR_CANCELLED => Fallo::Cancelado,
             ERROR_INVALID_PARAMETER | ERROR_NOT_FOUND => Fallo::YaNoEsta,
+            ERROR_SUCCESS_REBOOT_REQUIRED => Fallo::Reiniciar,
             e => Fallo::Otro(std::io::Error::from_raw_os_error(e as i32).to_string()),
         }
     }
@@ -49,6 +52,7 @@ impl Fallo {
             Fallo::SinPermiso => SIN_PERMISO,
             Fallo::Cancelado => ERROR_CANCELLED,
             Fallo::YaNoEsta => ERROR_NOT_FOUND,
+            Fallo::Reiniciar => ERROR_SUCCESS_REBOOT_REQUIRED,
             Fallo::Otro(_) => ERROR_GEN_FAILURE,
         }
     }
@@ -60,6 +64,7 @@ impl std::fmt::Display for Fallo {
             Fallo::SinPermiso => tr("Hace falta permiso de administrador."),
             Fallo::Cancelado => tr("No se ha dado permiso; todo sigue igual."),
             Fallo::YaNoEsta => tr("Ya estaba cerrado."),
+            Fallo::Reiniciar => tr("Hecho, pero hay que reiniciar el PC para terminar."),
             Fallo::Otro(t) => t,
         })
     }
@@ -336,7 +341,8 @@ pub fn con_permiso(args: &[&str]) -> Result<(), Fallo> {
             return Err(Fallo::ultimo());
         }
         let h = Mango(i.hProcess);
-        WaitForSingleObject(h.0, 60_000);
+        // Instalar un controlador puede tardar.
+        WaitForSingleObject(h.0, if args.first() == Some(&"termometro") { 300_000 } else { 60_000 });
         let mut c = 0;
         GetExitCodeProcess(h.0, &mut c);
         match c {
@@ -366,6 +372,8 @@ pub fn atender(args: &[String]) -> u32 {
         ["inicio", sitio, si @ ("si" | "no"), id] => crate::inicio::Sitio::de(sitio).ok_or(Fallo::YaNoEsta).and_then(|s| crate::inicio::cambiar(s, id, si == "si")),
         ["tarea", si @ ("si" | "no"), ruta] => crate::tareas::cambiar(ruta, si == "si"),
         ["cortar", ref v @ ..] => v.iter().map(|x| x.parse().ok()).collect::<Option<Vec<u32>>>().ok_or(Fallo::YaNoEsta).and_then(|v| crate::herramientas::cortar(v.as_chunks().0)),
+        ["termometro", "poner", desde] => crate::temperatura::poner(desde),
+        ["termometro", "quitar", que @ ("todo" | "solo")] => crate::temperatura::quitar(que == "todo"),
         ["mejoras", sid, ref v @ ..] => crate::mejoras::atender(sid, v),
         _ => Err(Fallo::Otro("Orden desconocida".into())),
     };

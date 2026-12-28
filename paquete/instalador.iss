@@ -56,11 +56,23 @@ zh.Volver=你在 Sereno 中启用了一些改进。%n%n要把 Windows 恢复原�
 zh.NoVuelto=有些改进无法撤销。原来的值保存在：%n%1%n%n重新安装 Sereno 即可撤销。
 #endif
 
+Termometro=Sereno reads the processor temperature with its own small service.%n%nRemove it too, and PawnIO if Sereno installed it? Windows will ask for administrator permission. Choose No if another program, such as FanControl, uses PawnIO.
+es.Termometro=Sereno lee la temperatura del procesador con un servicio pequeño.%n%n¿Lo quito también, y PawnIO si lo instaló Sereno? Windows te pedirá permiso de administrador. Di que no si otro programa usa PawnIO, como FanControl.
+fr.Termometro=Sereno lit la température du processeur avec un petit service.%n%nLe retirer aussi, ainsi que PawnIO si Sereno l'a installé ? Windows demandera l'autorisation de l'administrateur. Répondez Non si un autre programme, comme FanControl, utilise PawnIO.
+pt.Termometro=O Sereno lê a temperatura do processador com um pequeno serviço.%n%nRemover também, e o PawnIO se o Sereno o instalou? O Windows pedirá permissão de administrador. Escolha Não se outro programa, como o FanControl, usa o PawnIO.
+ru.Termometro=Sereno читает температуру процессора с помощью небольшой службы.%n%nУдалить и её, а также PawnIO, если его установил Sereno? Windows запросит права администратора. Выберите «Нет», если PawnIO использует другая программа, например FanControl.
+de.Termometro=Sereno liest die Prozessortemperatur mit einem kleinen Dienst.%n%nAuch entfernen, ebenso PawnIO, falls Sereno es installiert hat? Windows fragt nach Administratorrechten. Wähle Nein, wenn ein anderes Programm wie FanControl PawnIO benutzt.
+#ifexist AddBackslash(CompilerPath) + "Languages\ChineseSimplified.isl"
+zh.Termometro=Sereno 通过一个小型服务读取处理器温度。%n%n要一并移除它，以及由 Sereno 安装的 PawnIO 吗？Windows 会请求管理员权限。如果其他程序（如 FanControl）在使用 PawnIO，请选择“否”。
+#endif
+
 [Tasks]
 Name: "escritorio"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#Origen}\Sereno.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Solo se usa si se enciende la temperatura del procesador.
+Source: "{#Origen}\SerenoTermometro.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Origen}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Origen}\PRIVACIDAD.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Origen}\LICENCIAS-BIBLIOTECAS.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -122,6 +134,9 @@ begin
   begin
     Exec(Exe, '--quitar-atajo', '', SW_HIDE, ewWaitUntilTerminated, R);
     Exec(Exe, '--cerrar "' + Exe + '"', '', SW_HIDE, ewWaitUntilTerminated, R);
+    if RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\SerenoTermometro') and not UninstallSilent then
+      if MsgBox(CustomMessage('Termometro'), mbConfirmation, MB_YESNO) = IDYES then
+        Exec(Exe, '--quitar-termometro', '', SW_HIDE, ewWaitUntilTerminated, R);
     if HayMejoras and not UninstallSilent then
       if MsgBox(CustomMessage('Volver'), mbConfirmation, MB_YESNO) = IDYES then
       begin

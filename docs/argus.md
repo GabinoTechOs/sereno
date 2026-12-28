@@ -28,7 +28,7 @@ Las funciones de Argus salen de su página. Las cifras, de abrirlo en este PC co
 | Monitor pequeño en el escritorio | Sí, y en la barra de tareas | No | 3 |
 | Abrir una tarea nueva | Sí | No | 4 |
 | NPU, vatios y más datos de la gráfica | Sí | Uso, memoria, motores y temperatura | 4 |
-| Temperatura del procesador | Sí, instalando un controlador | No | Lo decide el dueño |
+| Temperatura del procesador | Sí, instalando un controlador | No | 3: con PawnIO, opcional y apagada |
 | Actualizarse solo | Sí | No | 3: apagado de fábrica, y nunca instala sin que lo pulses |
 | ARM64 y Windows 10 | Sí | No | 4 |
 | Preguntas desde una IA (MCP) | Sí, apagado de fábrica | No | 4 |
@@ -41,11 +41,11 @@ Las funciones de Argus salen de su página. Las cifras, de abrirlo en este PC co
 - **Avisa antes de cerrar.** Primero pide cerrar, para que el programa pregunte si guardas. Lo que apagaría Windows no se ofrece.
 - **Mejoras de Windows que se deshacen.** Apunta cómo estaba cada cosa y lo devuelve igual.
 - **Red de cada programa sin administrador.** Argus necesita permiso para verla.
-- **Sin controladores,** ni siquiera como opción.
+- **Sin controladores de fábrica.** La temperatura del procesador es opcional y explica antes qué instala. La lee una pieza aparte que solo da la cifra; la ventana sigue sin permisos.
 
 ## En qué es mejor Argus
 
-Más datos técnicos, temperatura del procesador (con un controlador), monitor dentro de la barra de tareas y más idiomas.
+Más datos técnicos, monitor dentro de la barra de tareas y más idiomas.
 
 ## Rapidez, medida igual para los tres
 

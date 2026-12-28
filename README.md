@@ -31,6 +31,7 @@ No está firmado, así que Windows puede avisar de que el editor es desconocido.
 - **Quién usa…** Qué programa tiene abierto un archivo o un puerto de red, y con quién se conecta cada uno. Una conexión se puede cortar.
 - **Salud de los discos.** Vida gastada, horas y errores, si el disco lo cuenta. Avisa si dice que puede fallar.
 - **Al encender** y **Servicios.** Programas, tareas programadas y servicios se apagan y se vuelven a encender; no se borra nada.
+- **Temperatura del procesador.** Viene apagada, porque Windows no la da: necesita [PawnIO](https://pawnio.eu/), un controlador de otra gente. Sereno te explica qué es antes de instalarlo, y lo quita. [Cómo funciona](docs/temperatura.md).
 - **Versiones nuevas.** Si lo enciendes, las busca una vez al día. No instala nada sin que lo pulses. En la edición de la Tienda lo hace Windows.
 - **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows; esos se recuperan instalándolos otra vez desde la Tienda, sin lo que tuvieran guardado.
 
@@ -63,7 +64,7 @@ Funciona sin administrador. Si una acción lo necesita, Windows te lo pide solo 
 - Cortar conexiones solo funciona con IPv4 y pide permiso de administrador.
 - La salud del disco no sale en los USB ni con controladores que no son de Windows. En los SATA no sale la vida gastada.
 - A los programas abiertos como administrador no les llegan las reglas.
-- La temperatura del procesador no sale: Windows no la da sin instalar un controlador.
+- La temperatura del procesador solo se lee en AMD Ryzen, Threadripper y EPYC (Zen o posterior). Los Intel, de momento, no.
 - Sin administrador, la cifra de disco de cada programa puede contar algo de más, porque Windows no separa los archivos de lo que los programas se pasan entre ellos.
 - La red de cada programa sale de un dato que Windows no documenta. Comparado con una descarga de 20 MB, vio 19,3.
 - El árabe falta: hay que girar toda la ventana de derecha a izquierda.
@@ -73,13 +74,15 @@ Las cifras comparadas con las de Windows están en [docs/estudio.md](docs/estudi
 
 ## Privacidad
 
-No se conecta a internet, salvo para buscar versiones nuevas si tú quieres. El historial se queda en tu PC. Más en [PRIVACIDAD.md](PRIVACIDAD.md).
+No se conecta a internet, salvo que tú quieras buscar versiones nuevas o descargar PawnIO. El historial se queda en tu PC. Más en [PRIVACIDAD.md](PRIVACIDAD.md).
 
 ## Quitarlo
 
 Con instalador: desinstálalo desde la Configuración de Windows. Quita lo de Ctrl + Mayús + Esc y, si encendiste mejoras, te pregunta si deja Windows como estaba.
 
-Con el ZIP: en **Ajustes**, pulsa **Dejarlo todo como estaba**; en **Mejoras**, lo mismo si encendiste alguna. Después borra la carpeta.
+Si encendiste la temperatura, te pregunta si la quita también.
+
+Con el ZIP: en **Ajustes**, apaga la temperatura del procesador si la encendiste y pulsa **Dejarlo todo como estaba**; en **Mejoras**, lo mismo si encendiste alguna. Después borra la carpeta.
 
 ## Compilar
 
@@ -89,4 +92,4 @@ Licencia [MIT](LICENSE).
 
 ## English
 
-A task manager for Windows 11 that explains itself: what is slowing your PC down, what each process is and whether it is safe to close. Ten languages, following Windows. No admin rights, drivers or services. It only goes online to look for new versions, and only if you turn that on. Tweaks and the Ctrl + Shift + Esc option are off by default and fully reversible. CPU temperature is not shown because Windows does not provide it without a driver. You can also turn off rarely used services and remove apps that come with Windows (those have to be reinstalled from the Store). Unsigned test release: [download](https://github.com/GabinoTechOs/sereno/releases).
+A task manager for Windows 11 that explains itself: what is slowing your PC down, what each process is and whether it is safe to close. Ten languages, following Windows. No admin rights. It only goes online if you ask it to. Tweaks and the Ctrl + Shift + Esc option are off by default and fully reversible. CPU temperature (AMD Zen only) is off by default: it needs PawnIO, a third-party driver, plus a small read-only service, both installed only if you agree. You can also turn off rarely used services and remove apps that come with Windows (those have to be reinstalled from the Store). Unsigned test release: [download](https://github.com/GabinoTechOs/sereno/releases).

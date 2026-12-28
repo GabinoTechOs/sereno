@@ -55,7 +55,7 @@ fn donde(ancho: i32, alto: i32) -> (i32, i32) {
 fn cifra(f: &Foto, i: usize) -> (String, f32) {
     let g = f.graficas.iter().max_by(|a, b| a.uso.total_cmp(&b.uso));
     match i {
-        0 => (tanto(f.cpu), f.cpu),
+        0 => (format!("{}{}", tanto(f.cpu), f.grados.and_then(|g| g.ok()).map_or(String::new(), |t| format!(" · {t:.0} °C"))), f.cpu),
         1 => {
             let x = f.memoria.usada() as f32 / f.memoria.total.max(1) as f32 * 100.0;
             (tanto(x), x)

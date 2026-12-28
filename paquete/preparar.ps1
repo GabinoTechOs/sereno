@@ -8,6 +8,7 @@ $carpeta = Join-Path $salida 'Sereno'
 New-Item -ItemType Directory -Force $carpeta | Out-Null
 Copy-Item "$raiz\LICENSE", "$raiz\PRIVACIDAD.md", "$PSScriptRoot\LEEME.txt", "$PSScriptRoot\LICENCIAS-BIBLIOTECAS.txt" $carpeta
 Copy-Item "$raiz\target\release\admintareas.exe" "$carpeta\Sereno.exe"
+Copy-Item "$raiz\target\release\SerenoTermometro.exe" $carpeta
 $zip = Join-Path $salida "Sereno-$version-windows-x64.zip"
 Compress-Archive $carpeta $zip
 # El instalador necesita Inno Setup 6. GitHub lo trae; sin él, aquí sale solo el ZIP.

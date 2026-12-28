@@ -1,6 +1,6 @@
 //! Procesador, memoria, discos, red y gráfica. Todo se lee sin permiso de administrador.
 //!
-//! La temperatura del procesador no está: Windows no la da sin instalar un controlador. Tampoco se lee la
+//! La temperatura del procesador va aparte, en `temperatura.rs`: Windows no la da. Tampoco se lee la
 //! «zona térmica» de la placa, que en algunos equipos deja el procesador clavado a baja velocidad.
 
 use crate::idiomas::{tr, trf};

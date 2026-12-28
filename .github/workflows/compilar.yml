@@ -28,6 +28,10 @@ jobs:
         run: cargo test --locked --release de_ida_y_vuelta -- --ignored --nocapture
       - name: Compilar
         run: cargo build --locked --release
+      # Instala PawnIO y el termómetro, pregunta y lo quita todo.
+      - name: Termómetro de verdad
+        timeout-minutes: 5
+        run: cargo test --locked --release termometro_de_verdad -- --ignored --nocapture
       - name: Preparar el ZIP
         run: ./paquete/preparar.ps1
       - name: Probar el instalador

@@ -20,6 +20,9 @@ mod saber;
 mod servicios;
 mod sistema;
 mod tareas;
+mod temperatura;
+#[allow(dead_code)]
+mod termico;
 mod tienda;
 mod traidos;
 mod ui;
@@ -39,9 +42,10 @@ fn main() {
         ["--atajo"] => atajo::escuchar(None),
         ["--bandeja"] => bandeja::correr(),
         [] if let Some(t) = tienda::al_encender() => if t == tienda::RELOJ { bandeja::correr() } else { atajo::escuchar(None) },
-        // Estas tres las usa el instalador.
+        // Estas las usa el instalador.
         ["--cerrar", ruta] => atajo::cerrar(ruta),
         ["--quitar-atajo"] => _ = (atajo::quitar_el_mio(), bandeja::quitar_el_mio()),
+        ["--quitar-termometro"] => _ = temperatura::puesta() && temperatura::apagar(temperatura::pawnio_es_nuestro()).is_err(),
         ["--deshacer"] => std::process::exit(mejoras::deshacer().or_else(|e| if e == acciones::Fallo::SinPermiso { mejoras::deshacer_con_permiso() } else { Err(e) }).is_err() as i32),
         // Para probar el atajo con otra tecla, sin tocar la de verdad.
         ["--atajo", "--tecla", t] => atajo::escuchar(t.parse().ok()),

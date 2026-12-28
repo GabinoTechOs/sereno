@@ -42,7 +42,7 @@ pub fn estado(e: u32) -> &'static str {
     }
 }
 
-struct Llave(SC_HANDLE);
+pub struct Llave(pub SC_HANDLE);
 impl Drop for Llave {
     fn drop(&mut self) {
         if !self.0.is_null() {
@@ -51,7 +51,7 @@ impl Drop for Llave {
     }
 }
 
-fn gestor(permiso: u32) -> Option<Llave> {
+pub fn gestor(permiso: u32) -> Option<Llave> {
     let h = unsafe { OpenSCManagerW(std::ptr::null(), std::ptr::null(), permiso) };
     (!h.is_null()).then_some(Llave(h))
 }

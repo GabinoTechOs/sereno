@@ -72,7 +72,7 @@ impl Drop for Red {
 }
 
 /// Pide una dirección https y devuelve lo que contesta. No manda nada del PC ni del usuario.
-fn pedir(url: &str) -> Result<Vec<u8>, String> {
+pub fn pedir(url: &str) -> Result<Vec<u8>, String> {
     let resto = url.strip_prefix("https://").ok_or("https")?;
     let (equipo, ruta) = resto.split_at(resto.find('/').unwrap_or(resto.len()));
     let mal = || trf("No he podido conectar con GitHub ({}).", &[&unsafe { GetLastError() }]);
@@ -108,7 +108,7 @@ fn pedir(url: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-fn sha256(b: &[u8]) -> String {
+pub fn sha256(b: &[u8]) -> String {
     let mut h = [0u8; 32];
     let r = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, std::ptr::null(), 0, b.as_ptr(), b.len() as u32, h.as_mut_ptr(), 32) };
     if r != 0 { String::new() } else { h.iter().map(|x| format!("{x:02x}")).collect() }

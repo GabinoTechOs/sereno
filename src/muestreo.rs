@@ -87,6 +87,8 @@ pub struct Foto {
     pub cpu: f32,
     pub nucleos: Vec<f32>,
     pub mhz: f32,
+    /// Del procesador. `None` si no está encendida.
+    pub grados: Option<Result<f32, crate::termico::Falta>>,
     pub memoria: Memoria,
     pub discos: Vec<Disco>,
     pub tarjetas: Vec<Tarjeta>,
@@ -256,6 +258,8 @@ struct Ojo {
     servicios: (HashMap<u32, Vec<(String, String)>>, Instant),
     discos: Discos,
     red: Red,
+    grados: Option<Result<f32, crate::termico::Falta>>,
+    termometro: Receiver<Option<Result<f32, crate::termico::Falta>>>,
     /// Windows tarda medio segundo en prepararlos: mientras, se enseña lo demás.
     contadores: Result<Contadores, Receiver<Contadores>>,
     base: f32,
@@ -265,7 +269,7 @@ impl Ojo {
     fn nuevo() -> Ojo {
         let (listo, contadores) = sync_channel(1);
         std::thread::spawn(move || _ = listo.send(Contadores::nuevos()));
-        Ojo { numero: 0, bloque: vec![], rutas: Rutas::nuevas(), conocidos: HashMap::new(), nucleos: vec![], antes: Instant::now(), servicios: (nt::servicios_por_pid(), Instant::now()), discos: Discos::nuevos(), red: Red::nueva(), contadores: Err(contadores), base: Fijo::leer().base_mhz as f32 }
+        Ojo { numero: 0, bloque: vec![], rutas: Rutas::nuevas(), conocidos: HashMap::new(), nucleos: vec![], antes: Instant::now(), servicios: (nt::servicios_por_pid(), Instant::now()), discos: Discos::nuevos(), red: Red::nueva(), grados: None, termometro: crate::temperatura::vigilar(), contadores: Err(contadores), base: Fijo::leer().base_mhz as f32 }
     }
 
     fn mirar(&mut self, fichas: &Fichas) -> Foto {
@@ -295,9 +299,11 @@ impl Ojo {
         self.conocidos.retain(|q, _| vivos.contains(q));
         let procesos: Vec<Proceso> = crudos.into_iter().filter(|c| c.pid != 0).map(|c| self.proceso(c, segundos, hilos, &contadores.por_pid)).collect();
         let grupos = juntar(&procesos, ventanas(), fichas);
+        self.grados = self.termometro.try_iter().last().unwrap_or(self.grados);
         let f = Foto {
             numero: self.numero,
             cpu,
+            grados: self.grados,
             nucleos: por_nucleo,
             mhz: self.base * contadores.velocidad as f32 / 100.0,
             memoria: Memoria::leer(),
