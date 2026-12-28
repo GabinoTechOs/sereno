@@ -155,6 +155,7 @@ impl Muestreo {
 fn correr(m: std::sync::Weak<Muestreo>, despierta: Receiver<()>, avisar: impl Fn()) {
     let mut o = Ojo::nuevo();
     let mut apunte = crate::historial::Apunte::nuevo();
+    let mut vigia = crate::reglas::Vigia::nuevo();
     // Lo de antes de abrir la ventana también cuenta.
     if let Some(x) = m.upgrade().filter(|x| x.guardar.load(Relaxed)) {
         *x.historia.lock().unwrap() = crate::historial::leer(3600).into();
@@ -164,6 +165,7 @@ fn correr(m: std::sync::Weak<Muestreo>, despierta: Receiver<()>, avisar: impl Fn
         let t = Instant::now();
         let mut f = o.mirar(&x.fichas);
         f.coste = t.elapsed();
+        vigia.repasar(&f.procesos);
         if f.numero > 0 {
             let p = Arc::new(punto(&f));
             if x.guardar.load(Relaxed) { apunte.anotar(&p) } else { apunte.soltar() }

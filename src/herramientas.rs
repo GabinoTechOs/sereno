@@ -127,6 +127,90 @@ pub fn puertos() -> Vec<Puerto> {
     v
 }
 
+/// Una conexión abierta con otro equipo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Conexion {
+    pub pid: u32,
+    pub con: std::net::SocketAddr,
+    /// Lo que pide Windows para cortarla: las dos direcciones y los dos puertos. Con IPv6 no se puede.
+    pub corte: Option<[u32; 4]>,
+}
+
+impl Conexion {
+    pub fn fuera(&self) -> bool {
+        !self.con.ip().is_loopback()
+    }
+
+    /// Para qué se usa normalmente ese puerto.
+    pub fn para(&self) -> &'static str {
+        match self.con.port() {
+            443 => tr("web segura"),
+            80 => tr("web"),
+            53 | 853 => tr("nombres de internet"),
+            25 | 465 | 587 | 110 | 143 | 993 | 995 => tr("correo"),
+            22 => "SSH",
+            139 | 445 => tr("archivos compartidos"),
+            3389 => tr("escritorio remoto"),
+            _ => "",
+        }
+    }
+}
+
+/// Conexiones en marcha. Windows no dice cuánto pasa por cada una sin permiso de administrador.
+pub fn conexiones() -> Vec<Conexion> {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+    const EN_MARCHA: u32 = 5;
+    let mut v = vec![];
+    for familia in [2, 23] {
+        let mut b: Vec<u32> = vec![0; 8192];
+        loop {
+            let mut n = (b.len() * 4) as u32;
+            match unsafe { GetExtendedTcpTable(b.as_mut_ptr().cast(), &mut n, 0, familia, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) } {
+                0 => break,
+                122 => b.resize(n as usize / 4 + 1024, 0),
+                _ => {
+                    b = vec![0];
+                    break;
+                }
+            }
+        }
+        let puerto = |x: u32| (x as u16).swap_bytes();
+        if familia == 2 {
+            for f in b[1..].chunks_exact(6).take(b[0] as usize).filter(|f| f[0] == EN_MARCHA) {
+                v.push(Conexion { pid: f[5], con: SocketAddr::new(IpAddr::V4(Ipv4Addr::from(f[3].to_ne_bytes())), puerto(f[4])), corte: Some([f[1], f[2], f[3], f[4]]) });
+            }
+        } else {
+            for f in b[1..].chunks_exact(14).take(b[0] as usize).filter(|f| f[12] == EN_MARCHA) {
+                let mut ip = [0u8; 16];
+                for (i, x) in f[6..10].iter().enumerate() {
+                    ip[i * 4..i * 4 + 4].copy_from_slice(&x.to_ne_bytes());
+                }
+                v.push(Conexion { pid: f[13], con: SocketAddr::new(Ipv6Addr::from(ip).to_canonical(), puerto(f[11])), corte: None });
+            }
+        }
+    }
+    v
+}
+
+/// Corta las que sigan abiertas. El programa puede volver a abrirlas.
+pub fn cortar(v: &[[u32; 4]]) -> Result<(), Fallo> {
+    let hay = conexiones();
+    let r: Vec<_> = v.iter().filter(|c| hay.iter().any(|x| x.corte == Some(**c))).map(|c| cortar_una(*c)).collect();
+    r.into_iter().reduce(|a, b| if a.is_ok() { b } else { a }).unwrap_or(Err(Fallo::YaNoEsta))
+}
+
+fn cortar_una(c: [u32; 4]) -> Result<(), Fallo> {
+    let mut f: MIB_TCPROW_LH = unsafe { std::mem::zeroed() };
+    f.Anonymous.dwState = MIB_TCP_STATE_DELETE_TCB as u32;
+    (f.dwLocalAddr, f.dwLocalPort, f.dwRemoteAddr, f.dwRemotePort) = (c[0], c[1], c[2], c[3]);
+    match unsafe { SetTcpEntry(&f) } {
+        0 => Ok(()),
+        // Sin permiso, según la versión de Windows, contesta también 317.
+        317 if !crate::acciones::soy_administrador() => Err(Fallo::SinPermiso),
+        e => Err(Fallo::de(e)),
+    }
+}
+
 /// El proceso de la ventana que hay debajo del ratón.
 pub fn bajo_el_raton() -> Option<u32> {
     unsafe {

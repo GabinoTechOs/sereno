@@ -2,16 +2,16 @@
 
 Diciembre de 2026. [Argus](https://github.com/Ray-lea/Argus) 0.10.0 es un administrador de tareas en Rust, con licencia AGPL-3.0. Aquí solo sirve de referencia: no hay código, textos, iconos ni diseño suyos en Sereno, que es MIT.
 
-Lo de Argus sale de su página. **No lo he instalado ni medido en este PC.** Lo de Sereno está comprobado en su código.
+Las funciones de Argus salen de su página. Las cifras, de abrirlo en este PC con permiso del dueño, sin instalarlo ni darle permisos (al final). Lo de Sereno está comprobado en su código.
 
 ## Función por función
 
-«Fase» es cuándo se hace en Sereno. Las fases 1 y 2 están hechas.
+«Fase» es cuándo se hace en Sereno. Las fases 1, 2 y 3 están hechas.
 
 | | Argus | Sereno al empezar | Fase |
 |---|---|---|---|
 | Historial | 30 días en disco | La última hora, en memoria | 2 |
-| Lista de programas | Árbol, lista y reparto | Agrupada por programa | 2: árbol |
+| Lista de programas | Árbol, lista y reparto | Agrupada por programa | 2: árbol. 3: lista y mapa |
 | Elegir varios a la vez | Sí | No | 2 |
 | Prioridad y núcleos | Sí | Solo «Modo tranquilo» | 2 |
 | Módulos, hilos y archivos abiertos de un programa | Sí | No | 2 |
@@ -29,9 +29,10 @@ Lo de Argus sale de su página. **No lo he instalado ni medido en este PC.** Lo 
 | Abrir una tarea nueva | Sí | No | 4 |
 | NPU, vatios y más datos de la gráfica | Sí | Uso, memoria, motores y temperatura | 4 |
 | Temperatura del procesador | Sí, instalando un controlador | No | Lo decide el dueño |
-| Actualizarse solo | Sí | No: promete no conectarse a internet | Lo decide el dueño |
+| Actualizarse solo | Sí | No | 3: apagado de fábrica, y nunca instala sin que lo pulses |
 | ARM64 y Windows 10 | Sí | No | 4 |
 | Preguntas desde una IA (MCP) | Sí, apagado de fábrica | No | 4 |
+| Bienvenida la primera vez | Sí, varios pasos | No | 3 |
 | Idiomas | 15 | 10 | — |
 
 ## En qué es mejor Sereno
@@ -44,28 +45,39 @@ Lo de Argus sale de su página. **No lo he instalado ni medido en este PC.** Lo 
 
 ## En qué es mejor Argus
 
-Más datos técnicos, reglas, monitores en el escritorio y más idiomas.
+Más datos técnicos, temperatura del procesador (con un controlador), monitor dentro de la barra de tareas y más idiomas.
 
-## Rapidez de Sereno
+## Rapidez, medida igual para los tres
 
-Medida en este PC el 28 de diciembre de 2026, con 237 procesos. Las tres primeras filas son de `--medir`: el tiempo desde el cambio hasta el fotograma siguiente, 5 vueltas por las páginas y 30 cambios de orden.
+28 de diciembre de 2026, Ryzen 7 5800X, RTX 3060, unos 290 procesos y el procesador ya ocupado en torno al 45 %. Argus 0.10.0 x64 sin instalar, comprobado con su SHA-256 y con Defender; Sereno en versión final. Los dos sin administrador, a 1240 × 800 y leyendo una vez por segundo. `pruebas/desde-fuera.ps1` manda el mismo clic y hace capturas cada 16 ms; `pruebas/consumo.ps1` mide abrir y gastar.
 
-| | Antes | Ahora |
+| | Sereno | Argus | El de Windows |
+|---|---|---|---|
+| Ventana a la vista | 443–487 ms | 690–943 ms | — |
+| Lo mismo, en otra tanda | 678–878 ms | — | 1035–1100 ms |
+| Clic → casi todo cambiado, lo normal | 20 ms | 231 ms | — |
+| Clic → casi todo cambiado, lo peor | 621 ms | 653 ms | — |
+| Procesador, a la vista | 0,10 % | 0,68 % | 2,25 % |
+| Procesador, minimizado | 0,09 % | 0,04 % | 0,61 % |
+| Memoria, a la vista | 63 MB | 63 MB | 81 MB |
+| Memoria, minimizado | 55 MB | 51 MB | 81 MB |
+
+Con cuidado:
+- Son 14 y 15 cambios de página y de orden, no miles. Los peores casos incluyen que la lista se reordene sola mientras se mide.
+- Argus hace una transición al cambiar de página: parte de esos 231 ms es diseño, no lentitud. En su página da 28–52 ms, con otro PC y otro método.
+- Argus gasta algo menos minimizado. A cambio, al cerrar su ventana sigue en marcha; Sereno no, salvo que se encienda el icono.
+- Una medida anterior daba 0,15 s para abrir Sereno. Estaba mal: contaba una ventana auxiliar que no se ve.
+
+Al abrir Sereno, lo suyo son 2 ms. Lo demás es Windows lanzando el programa y preparando la tarjeta gráfica (unos 440 ms).
+
+Argus no tocó tareas, servicios ni el registro. Dejó dos carpetas de datos de unos 100 KB, ya borradas con él. Al minuto de abrirse busca versiones nuevas en internet.
+
+### Sereno antes y después de la fase 2
+
+| Con `--medir`, desde dentro | Antes | Ahora |
 |---|---|---|
-| Primeros datos a la vista (misma compilación de pruebas) | 1350 ms | 658 ms |
+| Primeros datos a la vista | 1350 ms | 658 ms |
 | Cambiar de página, lo normal y lo peor | 4,3 y 10 ms | 4,2 y 10,6 ms |
-| Cambiar el orden de la lista | 4,2 ms | 4,2 ms |
+| Cambiar el orden | 4,2 ms | 4,2 ms |
 
-La primera vez que se midió, con el PC más cargado, abrir «Al encender» llegó a tardar 248 ms: miraba el disco mientras dibujaba. Ya no lo hace.
-
-| Versión final | Sereno | Administrador de Windows |
-|---|---|---|
-| Abrir la ventana, tres veces | 280, 167 y 150 ms | 906, 764 y 712 ms |
-| Procesador, a la vista | 0,10 % | 0,88 % |
-| Procesador, minimizado | 0,05 % | 0,30 % |
-| Memoria | 60 MB | 78 MB |
-
-- La página Rendimiento gasta 0,34 % con las gráficas deslizándose y 0,07 % sin ellas. Se elige en Ajustes.
-- El icono junto al reloj gasta 0,03 % y 16 MB (compilación de pruebas).
-
-Argus publica en su página 28–52 ms para cambiar de vista y 739 ms para abrirse. **No se pueden comparar con estas:** son de otro PC y no sabemos si miden lo mismo.
+La página Rendimiento gasta 0,34 % con las gráficas deslizándose y 0,07 % sin ellas. El icono junto al reloj, 0,03 % y 16 MB.

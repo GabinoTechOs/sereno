@@ -67,6 +67,37 @@ pub struct Disco {
     pub lee: f64,
     pub escribe: f64,
     pub grados: Option<f32>,
+    pub salud: Option<Salud>,
+}
+
+/// Lo que el propio disco cuenta de sí mismo. Lo que no da se queda sin poner.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Salud {
+    /// El disco avisa de que puede fallar.
+    pub avisa: bool,
+    /// Tanto por ciento de su vida ya gastada. Puede pasar de 100 y seguir funcionando.
+    pub gastado: Option<u8>,
+    pub horas: Option<u64>,
+    pub escrito: Option<u64>,
+    /// Trozos estropeados o errores al leer.
+    pub errores: Option<u64>,
+}
+
+impl Salud {
+    /// El informe de un NVMe: 512 bytes con cada cosa en su sitio.
+    fn de_nvme(b: &[u8]) -> Option<Salud> {
+        let largo = |i: usize| Some(u64::from_le_bytes(b.get(i..i + 8)?.try_into().ok()?));
+        // El bit 1 es solo que está caliente, y de eso ya se avisa aparte.
+        Some(Salud { avisa: b.first()? & !2 != 0, gastado: Some(b[5]), escrito: Some(largo(48)?.saturating_mul(512_000)), horas: largo(128), errores: largo(160) })
+            .filter(|_| b.iter().any(|x| *x != 0))
+    }
+
+    /// La tabla de los discos SATA. De ella solo se usa lo que significa lo mismo en todas las marcas.
+    fn de_sata(avisa: bool, t: &[u8]) -> Salud {
+        let de = |cual: u8| t.get(2..362)?.as_chunks::<12>().0.iter().find(|a| a[0] == cual).map(|a| u32::from_le_bytes([a[5], a[6], a[7], a[8]]) as u64);
+        let malos = [de(5), de(197)];
+        Salud { avisa, gastado: None, escrito: None, horas: de(9).map(|h| h & 0xFFFFFF), errores: malos.iter().any(|x| x.is_some()).then(|| malos.into_iter().flatten().sum()) }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -210,6 +241,19 @@ fn grados(h: &Mango) -> Option<f32> {
     (1..120).contains(&t).then_some(t as f32)
 }
 
+/// Las dos preguntas valen sin permiso de administrador. Solo se hacen a los controladores de Windows.
+fn salud(h: &Mango) -> Option<Salud> {
+    // Informe de salud de un NVMe: propiedad 50, protocolo 3, página 2; los datos van a 40 bytes.
+    let e: Vec<u8> = [50u32, 0, 3, 2, 2, 0, 40, 512, 0, 0, 0, 0].iter().flat_map(|x| x.to_le_bytes()).collect();
+    if let Some(b) = pedir::<u8>(h, IOCTL_STORAGE_QUERY_PROPERTY, &[&e[..], &[0u8; 512]].concat(), 48 + 512)
+        && let Some(s) = Salud::de_nvme(&b[48..])
+    {
+        return Some(s);
+    }
+    let b = pedir::<u8>(h, IOCTL_STORAGE_PREDICT_FAILURE, &[], 516)?;
+    Some(Salud::de_sata(b[..4] != [0; 4], &b[4..]))
+}
+
 /// Número de disco → si su controlador es de Windows.
 fn controladores() -> HashMap<u32, bool> {
     let mut m = HashMap::new();
@@ -252,7 +296,7 @@ struct Unidad {
 
 pub struct Discos {
     v: Vec<Unidad>,
-    grados: Receiver<Vec<(u32, f32)>>,
+    grados: Receiver<Vec<(u32, Option<f32>, Option<Salud>)>>,
 }
 
 impl Discos {
@@ -290,7 +334,15 @@ impl Discos {
         // En su propio hilo: si un disco tarda en contestar no se para nada más.
         std::thread::spawn(move || {
             let buenos: Vec<_> = controladores().into_iter().filter(|x| x.1).filter_map(|(n, _)| Some((n, abrir(&format!("\\\\.\\PhysicalDrive{n}"))?))).collect();
-            while di.send(buenos.iter().filter_map(|(n, h)| Some((*n, grados(h)?))).collect()).is_ok() {
+            // La salud no cambia de un minuto a otro.
+            let (mut salud_de, mut vuelta) = (vec![], 0);
+            while {
+                if vuelta % 240 == 0 {
+                    salud_de = buenos.iter().map(|x| salud(&x.1)).collect();
+                }
+                vuelta += 1;
+                di.send(buenos.iter().zip(&salud_de).map(|((n, h), s)| (*n, grados(h), s.clone())).collect()).is_ok()
+            } {
                 std::thread::sleep(Duration::from_secs(15));
             }
         });
@@ -300,7 +352,10 @@ impl Discos {
     pub fn leer(&mut self) -> Vec<Disco> {
         for t in self.grados.try_iter() {
             for u in &mut self.v {
-                u.d.grados = t.iter().find(|x| x.0 == u.d.numero).map(|x| x.1);
+                if let Some(x) = t.iter().find(|x| x.0 == u.d.numero) {
+                    u.d.grados = x.1;
+                    u.d.salud = x.2.clone();
+                }
             }
         }
         for u in &mut self.v {
@@ -579,6 +634,29 @@ mod pruebas {
         t.extend([0, 0, 127, 4, 0, 0, 0, 0]);
         assert_eq!(modulos(&t), "3200 MT/s · 1 de 2 ranuras ocupadas");
         assert_eq!(modulos(&[17, 200, 0, 0, 0, 0]), "");
+    }
+
+    #[test]
+    fn salud_de_los_discos() {
+        let mut b = [0u8; 512];
+        assert_eq!(Salud::de_nvme(&b), None, "todo a cero es que no contesta");
+        (b[0], b[5], b[48], b[128], b[160]) = (2, 7, 10, 100, 3);
+        assert_eq!(Salud::de_nvme(&b), Some(Salud { avisa: false, gastado: Some(7), escrito: Some(5_120_000), horas: Some(100), errores: Some(3) }), "caliente no es averiado");
+        b[0] = 4;
+        assert!(Salud::de_nvme(&b).unwrap().avisa);
+        let mut t = [0u8; 512];
+        (t[2], t[7]) = (5, 2);
+        (t[14], t[19], t[20]) = (9, 1, 1);
+        assert_eq!(Salud::de_sata(true, &t), Salud { avisa: true, gastado: None, escrito: None, horas: Some(257), errores: Some(2) });
+        assert_eq!(Salud::de_sata(false, &[]), Salud::default());
+    }
+
+    #[test]
+    #[ignore = "enseña lo que da cada disco de este equipo"]
+    fn ver_salud() {
+        for (n, bueno) in controladores() {
+            println!("{n} {bueno} {:?}", abrir(&format!("\\\\.\\PhysicalDrive{n}")).filter(|_| bueno).map(|h| salud(&h)));
+        }
     }
 
     #[test]

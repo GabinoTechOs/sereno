@@ -102,6 +102,15 @@ pub fn diagnosticar(f: &Foto, ultimos: &[Arc<Punto>], c: &Contexto) -> Vec<Halla
     for d in f.discos.iter().filter(|d| d.grados.is_some_and(|x| x >= 72.0)) {
         v.push(Hallazgo { nivel: Nivel::Atento, titulo: trf("El disco {} está muy caliente", &[&d.letras]), detalle: trf("{} °C. Con calor va más lento para protegerse.", &[&format_args!("{:.0}", d.grados.unwrap())]), boton: None });
     }
+    for d in &f.discos {
+        let Some(s) = &d.salud else { continue };
+        let cual = if d.letras.is_empty() { &d.nombre } else { &d.letras };
+        if s.avisa {
+            v.push(Hallazgo { nivel: Nivel::Grave, titulo: trf("El disco {} avisa de que puede fallar", &[cual]), detalle: tr("Copia ya lo importante a otro sitio, y cámbialo cuando puedas.").into(), boton: None });
+        } else if s.gastado.is_some_and(|x| x >= 90) {
+            v.push(Hallazgo { nivel: Nivel::Atento, titulo: trf("Al disco {} le queda poca vida", &[cual]), detalle: trf("Ha gastado el {} de lo que le calcula el fabricante. Puede durar más, pero ten copia de lo importante.", &[&tanto(s.gastado.unwrap() as f32)]), boton: None });
+        }
+    }
     let (libre, total) = c.espacio;
     if total > 0 && (libre as f64) < (total as f64 * 0.1).min(20e9) {
         v.push(Hallazgo { nivel: Nivel::Atento, titulo: tr("El disco de Windows está casi lleno").into(), detalle: trf("Quedan {}. Windows necesita sitio libre para actualizarse e ir rápido.", &[&gigas(libre as f64)]), boton: Some((tr("Liberar espacio"), Ir::Limpieza)) });
@@ -148,6 +157,15 @@ mod pruebas {
         assert_eq!(v.len(), 8, "{v:#?}");
         assert!(v[0].titulo == "Dos no responde" && v.is_sorted_by_key(|h| h.nivel));
         assert_eq!(v[1].boton, Some(("Ver", Ir::Programa("uno".into()))));
+    }
+
+    #[test]
+    fn un_disco_que_falla() {
+        use crate::sistema::equipo::{Disco, Salud};
+        let mut f = foto();
+        f.discos = [(true, 3), (false, 95), (false, 20)].map(|(avisa, g)| Disco { letras: "D:".into(), salud: Some(Salud { avisa, gastado: Some(g), ..Default::default() }), ..Default::default() }).into();
+        let v = diagnosticar(&f, &puntos([5.0; 5], [1.0; 5]), &Contexto::default());
+        assert_eq!(v.iter().map(|h| h.nivel).collect::<Vec<_>>(), [Nivel::Grave, Nivel::Atento]);
     }
 
     #[test]

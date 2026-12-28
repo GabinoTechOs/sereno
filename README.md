@@ -2,7 +2,7 @@
 
 Un administrador de tareas para Windows 11 que se entiende. Te dice qué frena el PC, qué es cada cosa y si puedes cerrarla.
 
-Gratis, en diez idiomas, sin cuenta, sin permisos de administrador y sin conectarse a internet.
+Gratis, en diez idiomas, sin cuenta, sin permisos de administrador y sin conectarse a internet si no se lo pides.
 
 *[English below](#english)*
 
@@ -22,13 +22,16 @@ No está firmado, así que Windows puede avisar de que el editor es desconocido.
 ## Qué hace
 
 - **Resumen.** Un farol te dice si todo va bien. Si algo va mal, dice qué es y qué hacer.
-- **Programas.** Agrupados por aplicación o en árbol, con procesador, memoria, disco, red y gráfica. La lista no salta mientras mueves el ratón. Cada proceso conocido trae su explicación.
+- **Programas.** Agrupados, en árbol, en lista o en un mapa donde lo que más gasta es más grande, con procesador, memoria, disco, red y gráfica. La lista no salta mientras mueves el ratón. Cada proceso conocido trae su explicación.
 - **Cerrar con cuidado.** Primero pide cerrar, y el programa puede preguntarte si guardas. Forzar va aparte y avisa. Lo que apagaría Windows no se puede cerrar. También reinicia, pausa y pone en modo tranquilo, a uno o a varios a la vez.
 - **Qué ha pasado.** Hasta 30 días atrás: si el PC se atascó, ves quién era. Se guarda solo en tu PC, y se puede apagar y borrar.
 - **Más detalles.** Prioridad, núcleos, archivos abiertos, piezas, hilos y quién firma cada programa.
-- **Icono junto al reloj.** Con la cifra que elijas. Viene apagado.
-- **Quién usa…** Qué programa tiene abierto un archivo o un puerto de red.
-- **Al encender** y **Servicios.** Se apagan y se vuelven a encender; no se borra nada.
+- **Reglas.** Modo tranquilo, prioridad, núcleos o «no dejar que se abra», cada vez que se abra un programa. Funcionan con Sereno abierto o con su icono puesto.
+- **Icono junto al reloj y monitor pequeño.** Con la cifra que elijas, y una ventanita con las cinco. Vienen apagados.
+- **Quién usa…** Qué programa tiene abierto un archivo o un puerto de red, y con quién se conecta cada uno. Una conexión se puede cortar.
+- **Salud de los discos.** Vida gastada, horas y errores, si el disco lo cuenta. Avisa si dice que puede fallar.
+- **Al encender** y **Servicios.** Programas, tareas programadas y servicios se apagan y se vuelven a encender; no se borra nada.
+- **Versiones nuevas.** Si lo enciendes, las busca una vez al día. No instala nada sin que lo pulses. En la edición de la Tienda lo hace Windows.
 - **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows; esos se recuperan instalándolos otra vez desde la Tienda, sin lo que tuvieran guardado.
 
 | Rendimiento | Mejoras | Servicios que casi nadie usa |
@@ -57,6 +60,9 @@ Funciona sin administrador. Si una acción lo necesita, Windows te lo pide solo 
 
 ## Límites
 
+- Cortar conexiones solo funciona con IPv4 y pide permiso de administrador.
+- La salud del disco no sale en los USB ni con controladores que no son de Windows. En los SATA no sale la vida gastada.
+- A los programas abiertos como administrador no les llegan las reglas.
 - La temperatura del procesador no sale: Windows no la da sin instalar un controlador.
 - Sin administrador, la cifra de disco de cada programa puede contar algo de más, porque Windows no separa los archivos de lo que los programas se pasan entre ellos.
 - La red de cada programa sale de un dato que Windows no documenta. Comparado con una descarga de 20 MB, vio 19,3.
@@ -67,7 +73,7 @@ Las cifras comparadas con las de Windows están en [docs/estudio.md](docs/estudi
 
 ## Privacidad
 
-No se conecta a internet. El historial se queda en tu PC. Más en [PRIVACIDAD.md](PRIVACIDAD.md).
+No se conecta a internet, salvo para buscar versiones nuevas si tú quieres. El historial se queda en tu PC. Más en [PRIVACIDAD.md](PRIVACIDAD.md).
 
 ## Quitarlo
 
@@ -83,4 +89,4 @@ Licencia [MIT](LICENSE).
 
 ## English
 
-A task manager for Windows 11 that explains itself: what is slowing your PC down, what each process is and whether it is safe to close. Ten languages, following Windows. No admin rights, drivers, services or internet connection. Tweaks and the Ctrl + Shift + Esc option are off by default and fully reversible. CPU temperature is not shown because Windows does not provide it without a driver. You can also turn off rarely used services and remove apps that come with Windows (those have to be reinstalled from the Store). Unsigned test release: [download](https://github.com/GabinoTechOs/sereno/releases).
+A task manager for Windows 11 that explains itself: what is slowing your PC down, what each process is and whether it is safe to close. Ten languages, following Windows. No admin rights, drivers or services. It only goes online to look for new versions, and only if you turn that on. Tweaks and the Ctrl + Shift + Esc option are off by default and fully reversible. CPU temperature is not shown because Windows does not provide it without a driver. You can also turn off rarely used services and remove apps that come with Windows (those have to be reinstalled from the Store). Unsigned test release: [download](https://github.com/GabinoTechOs/sereno/releases).

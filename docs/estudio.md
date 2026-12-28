@@ -45,7 +45,7 @@ Versión final, tres aperturas de cada uno. Se repite con `pruebas/consumo.ps1`.
 
 | | Sereno | El de Windows |
 |---|---|---|
-| Hasta que sale la ventana | 0,24–0,36 s | 0,93–1,11 s |
+| Hasta que sale la ventana | 0,68–0,88 s | 1,04–1,10 s |
 | Procesador, a la vista | 0,75 % | 1,11 % |
 | Procesador, minimizado | 0,08 % | 0,49 % |
 | Memoria | 61 MB | 81–83 MB |

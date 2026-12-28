@@ -21,19 +21,26 @@ pub struct Ajustes {
     pub encima: bool,
     /// Columna por la que se ordena: 0 el nombre, 1 a 5 las medidas.
     pub orden: usize,
-    /// La lista de programas en forma de árbol.
-    pub arbol: bool,
+    /// Cómo se ven los programas: 0 agrupados, 1 en árbol, 2 en lista y 3 en mapa.
+    pub vista: usize,
+    /// Ya se ha visto la bienvenida.
+    pub bienvenida: bool,
     /// Guardar en disco un resumen de cada minuto durante 30 días.
     pub historial: bool,
     /// Que las gráficas se deslicen en vez de ir a saltos.
     pub suave: bool,
     /// Qué medida enseña el icono junto al reloj.
     pub cifra: usize,
+    /// La ventanita con las cinco medidas. La lleva el proceso del icono.
+    pub monitor: bool,
+    /// Buscar versiones nuevas una vez al día, y cuándo se buscaron (segundos desde 1970).
+    pub versiones: bool,
+    pub mirado: u64,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Ajustes { tema: Tema::Sistema, idioma: String::new(), ritmo: 1000, encima: false, orden: 1, arbol: false, historial: true, suave: true, cifra: 0 }
+        Ajustes { tema: Tema::Sistema, idioma: String::new(), ritmo: 1000, encima: false, orden: 1, vista: 0, bienvenida: false, historial: true, suave: true, cifra: 0, monitor: false, versiones: false, mirado: 0 }
     }
 }
 
@@ -61,6 +68,7 @@ impl Ajustes {
         let mut a: Ajustes = serde_json::from_slice(t).unwrap_or_default();
         a.orden = a.orden.min(5);
         a.cifra = a.cifra.min(4);
+        a.vista = a.vista.min(3);
         if a.ritmo != 0 {
             a.ritmo = a.ritmo.clamp(500, 10_000);
         }

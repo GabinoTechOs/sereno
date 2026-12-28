@@ -66,6 +66,11 @@ pub fn repasar() {
     }
 }
 
+/// La última lectura.
+pub fn foto() -> Arc<crate::muestreo::Foto> {
+    M.get().map(|m| m.foto()).unwrap_or_default()
+}
+
 static M: OnceLock<Arc<Muestreo>> = OnceLock::new();
 static CIFRA: AtomicU32 = AtomicU32::new(0);
 static ICONO: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
@@ -171,7 +176,7 @@ fn pintar(v: HWND, orden: u32) {
     }
 }
 
-fn menu(v: HWND) {
+pub fn menu(v: HWND) {
     unsafe {
         let m = CreatePopupMenu();
         let poner = |id: usize, t: &str, marca: bool| _ = AppendMenuW(m, MF_STRING | if marca { MF_CHECKED } else { 0 }, id, ancha(t).as_ptr());
@@ -181,6 +186,8 @@ fn menu(v: HWND) {
             poner(10 + i, tr(x), CIFRA.load(Relaxed) as usize == i);
         }
         AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
+        let hay = !crate::monitor::ventana().is_null();
+        poner(3, tr("Monitor pequeño"), hay);
         poner(2, tr("Quitar este icono"), false);
         SetMenuDefaultItem(m, 1, 0);
         let mut p = POINT { x: 0, y: 0 };
@@ -195,10 +202,15 @@ fn menu(v: HWND) {
             2 => {
                 let _ = quitar();
             }
+            3 => {
+                let _ = Ajustes { monitor: !hay, ..Ajustes::leer() }.guardar();
+                crate::monitor::poner(!hay);
+            }
             10..15 => {
                 CIFRA.store(que as u32 - 10, Relaxed);
                 let _ = Ajustes { cifra: que as usize - 10, ..Ajustes::leer() }.guardar();
-                pintar(v, NIM_MODIFY);
+                // El menú también sale desde el monitor, que no es la ventana del icono.
+                pintar(ventana(), NIM_MODIFY);
             }
             _ => {}
         }
@@ -207,7 +219,10 @@ fn menu(v: HWND) {
 
 unsafe extern "system" fn mensajes(v: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
-        HAY_LECTURA => pintar(v, NIM_MODIFY),
+        HAY_LECTURA => {
+            pintar(v, NIM_MODIFY);
+            crate::monitor::avisar();
+        }
         PULSADO => match l as u32 {
             WM_LBUTTONUP => abrir_o_traer(),
             WM_RBUTTONUP => menu(v),
@@ -221,6 +236,8 @@ unsafe extern "system" fn mensajes(v: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
                 m.guardar.store(a.historial, Relaxed);
             }
             pintar(v, NIM_MODIFY);
+            crate::monitor::poner(a.monitor);
+            crate::monitor::avisar();
         }
         WM_DESTROY => {
             pintar(v, NIM_DELETE);
@@ -253,6 +270,7 @@ pub fn correr() {
         pintar(v, NIM_ADD);
         let aviso = v as isize;
         let _ = M.set(Muestreo::arrancar(RITMO, a.historial, move || _ = PostMessageW(aviso as HWND, HAY_LECTURA, 0, 0)));
+        crate::monitor::poner(a.monitor);
         let mut m = std::mem::zeroed();
         while GetMessageW(&mut m, std::ptr::null_mut(), 0, 0) > 0 {
             DispatchMessageW(&m);

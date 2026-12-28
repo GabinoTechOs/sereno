@@ -1,13 +1,16 @@
 //! La ventana.
 
+mod bienvenida;
 mod detalle;
 mod estilo;
 mod farol;
 mod graficas;
 mod historial;
 mod listas;
+mod mapa;
 mod medir;
 mod programas;
+mod reglas;
 mod rendimiento;
 mod resumen;
 mod util;
@@ -76,6 +79,9 @@ pub enum Orden {
     Repartir { nombre: String, quien: Quien, nucleos: u64 },
     Servicio { nombre: String, id: String, que: &'static str },
     Inicio { nombre: String, sitio: inicio::Sitio, id: String, si: bool },
+    Tarea { nombre: String, ruta: String, si: bool },
+    /// Conexiones con otro equipo.
+    Cortar { nombre: String, cuales: Vec<[u32; 4]> },
     Ubicacion(String),
     Mejora { nombre: &'static str, id: &'static str, si: bool },
     /// Todas las de un grupo.
@@ -114,6 +120,8 @@ impl Orden {
             }
             .map(|_| trf("{}: hecho.", &[&nombre])),
             Orden::Inicio { nombre, sitio, id, si } => inicio::cambiar(*sitio, id, *si).map(|_| if *si { trf("{} se abrirá al encender el PC.", &[nombre]) } else { trf("{} ya no se abrirá al encender el PC.", &[nombre]) }),
+            Orden::Tarea { nombre, ruta, si } => crate::tareas::cambiar(ruta, *si).map(|_| trf("{}: hecho.", &[nombre])),
+            Orden::Cortar { nombre, cuales } => crate::herramientas::cortar(cuales).map(|_| trf("Conexión de {} cortada. Puede volver a abrirla.", &[nombre])),
             Orden::Mejora { nombre, id, si } => crate::mejoras::cambiar(id, *si).map(|_| if *si { trf("Hecho: {}.", &[&nombre]) } else { tr("Como estaba antes.").into() }),
             Orden::Mejoras(g) => crate::mejoras::encender(g).map(|_| trf("Hecho: {}.", &[&tr(g)])),
             Orden::DeshacerMejoras => crate::mejoras::deshacer().map(|_| tr("Todo como estaba antes de que yo lo tocara.").into()),
@@ -146,6 +154,8 @@ impl Orden {
             Orden::Repartir { quien: q, nucleos, .. } => Some(vec!["repartir".into(), nucleos.to_string(), format!("{}:{}", q.0, q.1)]),
             Orden::Servicio { id, que, .. } => Some(vec!["servicio".into(), que.to_string(), id.clone()]),
             Orden::Inicio { sitio, id, si, .. } => Some(vec!["inicio".into(), sitio.clave().into(), if *si { "si" } else { "no" }.into(), id.clone()]),
+            Orden::Tarea { ruta, si, .. } => Some(vec!["tarea".into(), if *si { "si" } else { "no" }.into(), ruta.clone()]),
+            Orden::Cortar { cuales, .. } => Some(std::iter::once("cortar".into()).chain(cuales.iter().flatten().map(|x| x.to_string())).collect()),
             _ => None,
         }
     }
@@ -158,7 +168,12 @@ pub enum Respuesta {
     Servicios(Vec<servicios::Servicio>),
     Archivo(String, Result<(Vec<Quien>, bool), Fallo>),
     Puertos(Vec<crate::herramientas::Puerto>),
+    Conexiones(Vec<crate::herramientas::Conexion>),
+    Tareas(Vec<crate::tareas::Tarea>),
     Traidos(Vec<Traido>),
+    Instalador(Result<(), String>),
+    /// Si la búsqueda la ha pedido el usuario, y lo que hay.
+    Version(bool, Result<Option<crate::version::Nueva>, String>),
     Detalle(Quien, crate::sistema::detalle::Detalle),
     Firma(String, Option<crate::sistema::detalle::Firma>),
     Historial(u64, Arc<Vec<Arc<Punto>>>),
@@ -195,6 +210,14 @@ pub struct App {
     u: util::Estado,
     l: listas::Estado,
     delante: u8,
+    /// Por qué paso va la bienvenida.
+    bienvenida: Option<u8>,
+    /// Las reglas, y la que se está cambiando.
+    reglas: Vec<crate::reglas::Regla>,
+    regla: Option<crate::reglas::Regla>,
+    /// La última búsqueda de versiones, y si hay algo en marcha.
+    version: Option<Result<Option<crate::version::Nueva>, String>>,
+    buscando: bool,
     medida: Option<medir::Medida>,
     /// Al medir se cambian ajustes que no son del usuario: no se guardan.
     midiendo: bool,
@@ -207,9 +230,21 @@ impl App {
         let ctx = cc.egui_ctx.clone();
         let m = Muestreo::arrancar(aj.ritmo, aj.historial && medir.is_none(), move || ctx.request_repaint());
         let (tx, rx) = channel();
-        let mut a = App { m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, d: None, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 }, midiendo: medir.is_some(), medida: medir.map(medir::Medida::nueva) };
+        let bienvenida = (!aj.bienvenida && pagina.is_none() && medir.is_none()).then_some(0);
+        let mut a = App { bienvenida, reglas: crate::reglas::leer(), regla: None, version: None, buscando: false, m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, d: None, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 }, midiendo: medir.is_some(), medida: medir.map(medir::Medida::nueva) };
         a.pedir_listas(&cc.egui_ctx);
+        std::thread::spawn(crate::version::limpiar);
+        if a.aj.versiones && !crate::tienda::es() && !a.midiendo && ahora().saturating_sub(a.aj.mirado) > 24 * 3600 {
+            a.buscar_version(&cc.egui_ctx, false);
+        }
         a
+    }
+
+    fn buscar_version(&mut self, ctx: &Context, pedida: bool) {
+        self.buscando = true;
+        self.aj.mirado = ahora();
+        let _ = self.aj.guardar();
+        self.en_segundo_plano(ctx, move || Respuesta::Version(pedida, crate::version::buscar()));
     }
 
     fn en_segundo_plano(&mut self, ctx: &Context, f: impl FnOnce() -> Respuesta + Send + 'static) {
@@ -270,6 +305,8 @@ impl App {
                 Respuesta::Servicios(v) => self.l.servicios = v,
                 Respuesta::Archivo(r, x) => self.u.archivo = Some((r, x)),
                 Respuesta::Puertos(v) => self.u.puertos = Some(v),
+                Respuesta::Conexiones(v) => self.u.conexiones = Some(v),
+                Respuesta::Tareas(v) => self.l.tareas = Some(v),
                 Respuesta::Detalle(q, d) => {
                     if let Some(x) = &mut self.d {
                         x.llega(q, d);
@@ -280,6 +317,23 @@ impl App {
                     if let Some(l) = self.h.largo.as_mut().filter(|l| l.0 == s) {
                         l.2 = v;
                     }
+                }
+                Respuesta::Instalador(r) => {
+                    self.buscando = false;
+                    match r {
+                        Ok(()) => self.avisar(tr("El instalador está abierto: sigue sus pasos."), false, None),
+                        Err(e) => self.avisar(e, true, None),
+                    }
+                }
+                Respuesta::Version(pedida, r) => {
+                    self.buscando = false;
+                    // Si nadie la ha pedido y falla, no se molesta: ya se mirará mañana.
+                    match &r {
+                        Ok(Some(n)) if !pedida => self.avisar(trf("Hay una versión nueva, la {}. La tienes en Ajustes.", &[&n.version]), false, None),
+                        Err(e) if pedida => self.avisar(e.clone(), true, None),
+                        _ => {}
+                    }
+                    self.version = Some(r);
                 }
                 Respuesta::Traidos(v) => self.l.traidos = Some(v),
             }
@@ -379,7 +433,7 @@ impl App {
         }
         self.contexto.0.al_inicio = self.l.entradas.iter().flatten().filter(|e| e.activa).count();
         self.hallazgos = diagnosticar(&self.foto, &self.ultimos(VENTANA), &self.contexto.0);
-        self.p.ordenar(&self.foto, self.aj.orden);
+        self.p.ordenar(&self.foto, self.aj.orden, self.aj.vista);
     }
 
     fn abrir_pagina(&mut self, ctx: &Context, p: Pagina) {
@@ -532,9 +586,17 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
 
-    fn cambiar_ajustes(&mut self, ctx: &Context, a: Ajustes) {
+    fn cambiar_ajustes(&mut self, ctx: &Context, mut a: Ajustes) {
         if a == self.aj {
             return;
+        }
+        // El menú del icono también cambia estos dos.
+        let d = Ajustes::leer();
+        if a.cifra == self.aj.cifra {
+            a.cifra = d.cifra;
+        }
+        if a.monitor == self.aj.monitor {
+            a.monitor = d.monitor;
         }
         if a.tema != self.aj.tema {
             poner_tema(ctx, a.tema);
@@ -603,16 +665,23 @@ impl eframe::App for App {
             }
         });
         self.ventana_detalle(&ctx);
+        self.ventana_regla(&ctx);
+        self.bienvenida(&ctx);
         self.dialogos(&ctx);
         self.avisos(&ctx);
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if !self.midiendo {
-            self.aj.cifra = Ajustes::leer().cifra;
+            let d = Ajustes::leer();
+            (self.aj.cifra, self.aj.monitor) = (d.cifra, d.monitor);
             let _ = self.aj.guardar();
         }
     }
+}
+
+fn ahora() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
 /// Título de página con su frase.

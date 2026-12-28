@@ -10,6 +10,7 @@ use super::estilo::*;
 use super::resumen::cifra_de_programa;
 use super::{App, Conjunto, Dialogo, Orden, Respuesta};
 use crate::acciones::{self, Quien, Receta, Riesgo};
+use crate::ficha::Fichas;
 use crate::formato::*;
 use crate::muestreo::{Foto, Grupo, MEDIDAS, Tipo, Uso};
 use crate::sistema::detalle::{Firma, de_32_bits, firma};
@@ -70,7 +71,7 @@ pub struct Estado {
     pub firmas: HashMap<String, Option<Firma>>,
 }
 
-fn medida(u: &Uso, i: usize) -> f64 {
+pub fn medida(u: &Uso, i: usize) -> f64 {
     match i {
         0 => u.cpu as f64,
         1 => u.memoria as f64,
@@ -95,13 +96,14 @@ fn ordenada(f: &Foto, por: usize) -> Vec<String> {
 }
 
 /// Todos los procesos, cada uno debajo del que lo abrió. Entre hermanos manda lo que gasta cada rama entera.
-fn ramas(f: &Foto, por: usize, antes: &[Quien]) -> Vec<Rama> {
+/// Con `plana`, nadie cuelga de nadie.
+fn ramas(f: &Foto, por: usize, antes: &[Quien], plana: bool) -> Vec<Rama> {
     let donde: HashMap<u32, usize> = f.procesos.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
     let mut hijos: Vec<Vec<usize>> = vec![vec![]; f.procesos.len()];
     let mut raices = vec![];
     for (i, p) in f.procesos.iter().enumerate() {
         // Un hijo nunca es más viejo que su padre: si lo es, el número del padre se ha reutilizado.
-        match donde.get(&p.padre).filter(|j| **j != i && (f.procesos[**j].creado, f.procesos[**j].pid) < (p.creado, p.pid)) {
+        match donde.get(&p.padre).filter(|j| !plana && **j != i && (f.procesos[**j].creado, f.procesos[**j].pid) < (p.creado, p.pid)) {
             Some(j) => hijos[*j].push(i),
             None => raices.push(i),
         }
@@ -143,6 +145,22 @@ fn sin_mover(antes: &[String], ahora: Vec<String>) -> Vec<String> {
     v
 }
 
+/// Si un proceso tiene esa palabra en su nombre, su carpeta, sus servicios o su fabricante.
+fn de_proceso(foto: &Foto, fichas: &Fichas, i: usize, b: &str) -> bool {
+    let Some(p) = foto.procesos.get(i) else { return false };
+    let dentro = |x: &str| llano(x).contains(b);
+    p.pid.to_string() == b || dentro(&p.nombre) || dentro(&p.ruta) || p.guion.as_deref().is_some_and(dentro) || p.servicios.iter().any(|s| dentro(&s.0) || dentro(&s.1)) || fichas.de(&p.ruta).is_some_and(|f| dentro(&f.nombre) || dentro(&f.empresa))
+}
+
+fn de_grupo(g: &Grupo, b: &str) -> bool {
+    llano(&g.nombre).contains(b) || g.ventanas.iter().any(|v| llano(&v.titulo).contains(b))
+}
+
+/// Cada palabra puede estar en un sitio distinto: «google 4120» busca por fabricante y número.
+fn vale(foto: &Foto, fichas: &Fichas, g: &Grupo, busca: &[String]) -> bool {
+    busca.iter().all(|b| de_grupo(g, b) || g.procesos.iter().any(|i| de_proceso(foto, fichas, *i, b)))
+}
+
 impl Estado {
     pub fn elegir(&mut self, clave: String) {
         self.elegido = Some((clave, None));
@@ -159,7 +177,12 @@ impl Estado {
         self.antes.clear();
     }
 
-    fn esta(&self, c: &Clave) -> bool {
+    pub fn elegir_en_el_mapa(&mut self, c: Clave) {
+        self.varios.clear();
+        self.elegido = Some(c);
+    }
+
+    pub fn esta(&self, c: &Clave) -> bool {
         self.elegido.as_ref() == Some(c) || self.varios.contains(c)
     }
 
@@ -190,13 +213,13 @@ impl Estado {
         self.elegido = Some(c);
     }
 
-    pub fn ordenar(&mut self, f: &Foto, por: usize) {
+    pub fn ordenar(&mut self, f: &Foto, por: usize, vista: usize) {
         let nueva = ordenada(f, por);
         self.lista = if self.quieta && !self.lista.is_empty() { sin_mover(&self.lista, nueva) } else { nueva };
         if !self.quieta {
             self.antes.clear();
         }
-        self.ramas = ramas(f, por, &self.antes);
+        self.ramas = ramas(f, por, &self.antes, vista == 2);
         self.antes = self.ramas.iter().map(|r| f.procesos[r.proceso].quien()).collect();
         // Los que ya no están dejan de estar elegidos.
         self.varios.retain(|c| f.grupos.iter().any(|g| g.clave == c.0 && c.1.is_none_or(|p| g.procesos.iter().any(|i| f.procesos[*i].pid == p))));
@@ -209,10 +232,10 @@ impl Estado {
 impl App {
     pub fn programas(&mut self, ui: &mut Ui) {
         if self.p.lista.is_empty() {
-            self.p.ordenar(&self.foto, self.aj.orden);
+            self.p.ordenar(&self.foto, self.aj.orden, self.aj.vista);
         }
         if std::mem::take(&mut self.p.a_la_lista) {
-            self.aj.arbol = false;
+            self.aj.vista = 0;
         }
         self.tira(ui);
         ui.add_space(6.0);
@@ -232,7 +255,7 @@ impl App {
 
     fn barra(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
-        let ancha = ui.available_width() > 880.0;
+        let ancha = ui.available_width() > 960.0;
         ui.horizontal(|ui| {
             let r = ui.add(TextEdit::singleline(&mut self.p.buscar).hint_text(tr("Buscar por nombre, ventana, fabricante, carpeta o número")).desired_width(270.0).margin(Margin::symmetric(10, 7)));
             if std::mem::take(&mut self.p.buscar_ya) {
@@ -273,10 +296,16 @@ impl App {
             }
         }
         ui.add_space(6.0);
-        if ui.add(Button::new((RichText::new("\u{E8A4}").font(simbolo(14.0)), tr("Árbol"))).selected(self.aj.arbol)).on_hover_text(tr("Cada proceso debajo del que lo abrió")).clicked() {
-            self.aj.arbol = !self.aj.arbol;
-            self.p.llevar = true;
-            let _ = self.aj.guardar();
+        for (i, (s, t, que)) in [("\u{E71D}", tr("Agrupados"), tr("Cada programa con todos sus procesos")), ("\u{E8A4}", tr("Árbol"), tr("Cada proceso debajo del que lo abrió")), ("\u{EA37}", tr("Lista"), tr("Todos los procesos sueltos")), ("\u{E80A}", tr("Mapa"), tr("Cuanto más usa, más grande"))].into_iter().enumerate() {
+            let b = ui.add(Button::new(RichText::new(s).font(simbolo(14.0))).selected(self.aj.vista == i).min_size(vec2(34.0, 30.0)));
+            b.widget_info(|| WidgetInfo::selected(Role::Button, true, self.aj.vista == i, t));
+            if b.on_hover_text(format!("{t}\n{que}")).clicked() {
+                self.aj.vista = i;
+                self.p.llevar = true;
+                self.p.rehacer();
+                self.p.ordenar(&self.foto, self.aj.orden, i);
+                let _ = self.aj.guardar();
+            }
         }
     }
 
@@ -291,6 +320,15 @@ impl App {
 
     fn tabla(&mut self, ui: &mut Ui, foto: &Foto) {
         let k = colores(ui.ctx());
+        let busca: Vec<String> = llano(&self.p.buscar).split_whitespace().map(|x| x.into()).collect();
+        if self.aj.vista == 3 {
+            // Con el nombre no hay mapa que valga: entonces, la memoria.
+            let medida = self.aj.orden.checked_sub(1).unwrap_or(1);
+            let fichas = self.m.fichas.clone();
+            let v: Vec<&Grupo> = foto.grupos.iter().filter(|g| self.p.filtro.is_none_or(|t| t == g.tipo) && vale(foto, &fichas, g, &busca)).collect();
+            self.p.quieta = false;
+            return self.mapa(ui, medida, v);
+        }
         Frame::new().fill(k.hoja).stroke(Stroke::new(1.0, k.linea)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(1)).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             // Cabecera
@@ -332,27 +370,20 @@ impl App {
             if let Some(c) = nuevo {
                 self.aj.orden = c;
                 self.p.rehacer();
-                self.p.ordenar(foto, c);
+                self.p.ordenar(foto, c, self.aj.vista);
                 let _ = self.aj.guardar();
             }
 
             // Qué se ve
-            let busca: Vec<String> = llano(&self.p.buscar).split_whitespace().map(|x| x.into()).collect();
-            // Cada palabra puede estar en un sitio distinto: «google 4120» busca por fabricante y número.
-            let de_proceso = |i: usize, b: &str| {
-                let Some(p) = foto.procesos.get(i) else { return false };
-                let dentro = |x: &str| llano(x).contains(b);
-                p.pid.to_string() == b || dentro(&p.nombre) || dentro(&p.ruta) || p.guion.as_deref().is_some_and(dentro) || p.servicios.iter().any(|s| dentro(&s.0) || dentro(&s.1)) || self.m.fichas.de(&p.ruta).is_some_and(|f| dentro(&f.nombre) || dentro(&f.empresa))
-            };
-            let de_grupo = |g: &Grupo, b: &str| llano(&g.nombre).contains(b) || g.ventanas.iter().any(|v| llano(&v.titulo).contains(b));
-            let vale = |g: &Grupo| self.p.filtro.is_none_or(|t| t == g.tipo) && busca.iter().all(|b| de_grupo(g, b) || g.procesos.iter().any(|i| de_proceso(*i, b)));
+            let fichas = self.m.fichas.clone();
+            let vale = |g: &Grupo| self.p.filtro.is_none_or(|t| t == g.tipo) && vale(foto, &fichas, g, &busca);
             enum F<'a> {
                 Apartado(Tipo, usize),
                 Grupo(&'a Grupo),
                 Proceso(&'a Grupo, usize),
                 Rama(&'a Grupo, usize, usize, bool),
             }
-            let en_arbol = self.aj.arbol;
+            let en_arbol = matches!(self.aj.vista, 1 | 2);
             let grupos: Vec<&Grupo> = if en_arbol { vec![] } else { self.p.lista.iter().filter_map(|c| foto.grupos.iter().find(|g| g.clave == *c)).filter(|g| vale(g)).collect() };
             let mut filas = vec![];
             let mut antes = None;
@@ -372,7 +403,7 @@ impl App {
                 let mut v = vec![];
                 for r in self.p.ramas.iter().rev() {
                     let g = &foto.grupos[r.grupo];
-                    if todo || r.nivel < subir || self.p.filtro.is_none_or(|t| t == g.tipo) && busca.iter().all(|b| de_grupo(g, b) || de_proceso(r.proceso, b)) {
+                    if todo || r.nivel < subir || self.p.filtro.is_none_or(|t| t == g.tipo) && busca.iter().all(|b| de_grupo(g, b) || de_proceso(foto, &fichas, r.proceso, b)) {
                         subir = r.nivel;
                         v.push(r);
                     }
@@ -676,7 +707,7 @@ impl App {
     }
 
     /// Todo lo que se puede hacer con un programa o con uno de sus procesos.
-    fn botones(&mut self, ui: &mut Ui, g: &Grupo, pid: Option<u32>, menu: bool) {
+    pub fn botones(&mut self, ui: &mut Ui, g: &Grupo, pid: Option<u32>, menu: bool) {
         let foto = self.foto.clone();
         let Some(p) = pid.and_then(|x| foto.procesos.iter().find(|p| p.pid == x)).or(g.procesos.first().and_then(|i| foto.procesos.get(*i))) else { return };
         let quienes = if pid.is_some() { vec![p.quien()] } else { self.quienes(g) };
@@ -799,6 +830,13 @@ impl App {
                 ui.add_space(4.0);
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 self.botones(ui, g, pid, false);
+                if !p.ruta.is_empty() && !crate::reglas::es_mio(&p.ruta) && !matches!(self.riesgo(&[p.quien()]), Riesgo::Vital(_)) {
+                    let tiene = self.reglas.iter().any(|r| crate::reglas::misma(&r.ruta, &p.ruta));
+                    let b = Button::new((RichText::new("\u{E8F4}").font(simbolo(14.0)), tr("Siempre que se abra…"))).selected(tiene).min_size(vec2(ui.available_width(), 30.0));
+                    if ui.add(b).on_hover_text(tr("Ponle calma, prioridad o núcleos sin tener que acordarte cada vez.")).clicked() {
+                        self.abrir_regla(&p.ruta, if pid.is_some() { &p.nombre } else { &g.nombre });
+                    }
+                }
                 ui.add_space(4.0);
                 if pid.is_none() && !g.ventanas.is_empty() {
                     ui.separator();
@@ -872,13 +910,16 @@ mod pruebas {
         let p = |pid: u32, padre: u32, cpu: f32| crate::muestreo::Proceso { pid, padre, creado: pid as i64, nombre: format!("p{pid}"), uso: Uso { cpu, ..Default::default() }, ..Default::default() };
         // El 9 dice ser hijo del 20, que es más nuevo: el número se ha reutilizado. El 7 es hijo de uno que ya no está.
         let mut f = Foto { procesos: vec![p(1, 0, 1.0), p(2, 1, 0.0), p(3, 2, 50.0), p(4, 1, 20.0), p(7, 999, 9.0), p(9, 20, 0.0), p(20, 20, 0.0)], ..Default::default() };
-        let ver = |f: &Foto, antes: &[Quien]| ramas(f, 1, antes).iter().map(|r| (f.procesos[r.proceso].pid, r.nivel)).collect::<Vec<_>>();
+        let ver = |f: &Foto, antes: &[Quien]| ramas(f, 1, antes, false).iter().map(|r| (f.procesos[r.proceso].pid, r.nivel)).collect::<Vec<_>>();
         let v = ver(&f, &[]);
         assert_eq!(v, [(1, 0), (2, 1), (3, 2), (4, 1), (7, 0), (20, 0), (9, 0)], "manda lo que suma la rama");
         let antes: Vec<Quien> = v.iter().map(|x| (x.0, x.0 as i64)).collect();
         f.procesos[4].uso.cpu = 99.0;
         assert_eq!(ver(&f, &antes), v, "quieta");
         assert_eq!(ver(&f, &[])[0], (7, 0));
+        let lista = ramas(&f, 1, &[], true);
+        assert!(lista.iter().all(|r| r.nivel == 0 && !r.hijos) && lista.len() == 7);
+        assert_eq!(f.procesos[lista[1].proceso].pid, 3, "en la lista cuenta lo suyo");
     }
 
     #[test]
@@ -901,12 +942,12 @@ mod pruebas {
     #[test]
     fn la_lista_no_salta() {
         let mut e = Estado::default();
-        e.ordenar(&foto(&[("a", 9.0, Tipo::Fondo), ("b", 5.0, Tipo::Fondo), ("c", 1.0, Tipo::Fondo)]), 1);
+        e.ordenar(&foto(&[("a", 9.0, Tipo::Fondo), ("b", 5.0, Tipo::Fondo), ("c", 1.0, Tipo::Fondo)]), 1, 0);
         e.quieta = true;
-        e.ordenar(&foto(&[("d", 99.0, Tipo::Fondo), ("b", 50.0, Tipo::Fondo), ("a", 0.0, Tipo::Fondo)]), 1);
+        e.ordenar(&foto(&[("d", 99.0, Tipo::Fondo), ("b", 50.0, Tipo::Fondo), ("a", 0.0, Tipo::Fondo)]), 1, 0);
         assert_eq!(e.lista, ["a", "b", "d"]);
         e.quieta = false;
-        e.ordenar(&foto(&[("d", 99.0, Tipo::Fondo), ("b", 50.0, Tipo::Fondo), ("a", 0.0, Tipo::Fondo)]), 1);
+        e.ordenar(&foto(&[("d", 99.0, Tipo::Fondo), ("b", 50.0, Tipo::Fondo), ("a", 0.0, Tipo::Fondo)]), 1, 0);
         assert_eq!(e.lista, ["d", "b", "a"]);
     }
 }

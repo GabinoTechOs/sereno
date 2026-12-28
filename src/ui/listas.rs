@@ -6,7 +6,6 @@ use eframe::egui::*;
 use super::estilo::*;
 use super::{App, Dialogo, Orden, Respuesta, titulo};
 use crate::acciones;
-use crate::ajustes::Tema;
 use crate::atajo;
 use crate::formato::llano;
 use crate::inicio::Entrada;
@@ -16,6 +15,10 @@ use crate::servicios::{self, Detalle, Servicio, estado, intocable};
 #[derive(Default)]
 pub struct Estado {
     pub entradas: Option<Vec<Entrada>>,
+    /// Las tareas programadas, si se están viendo y si ya se han pedido.
+    pub tareas: Option<Vec<crate::tareas::Tarea>>,
+    en_tareas: bool,
+    tareas_pedidas: bool,
     pub servicios: Vec<Servicio>,
     /// Cada mejora, si está puesta; y cuántas se han cambiado desde aquí.
     pub mejoras: Option<(Vec<Option<bool>>, usize)>,
@@ -34,12 +37,18 @@ impl Estado {
     pub fn repasar(&mut self) {
         self.mejoras = None;
         self.pedidos = false;
+        self.tareas_pedidas = false;
     }
 }
 
 impl App {
     pub fn al_encender(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
+        if self.l.en_tareas {
+            titulo(ui, tr("Tareas programadas"), tr("Lo que otros programas hacen solos a ciertas horas o al encender. Casi todo son actualizaciones. Las de Windows no salen."));
+            self.pestanas_de_inicio(ui);
+            return self.tareas(ui);
+        }
         let v = self.l.entradas.clone().unwrap_or_default();
         let (cuantos, tienda) = (v.iter().filter(|e| e.activa).count(), crate::tienda::es());
         if tienda {
@@ -53,6 +62,7 @@ impl App {
         } else {
             titulo(ui, tr("Al encender el PC"), &trf("{} programas se abren solos. Apaga los que no uses: no se borra nada y puedes volver a encenderlos.", &[&cuantos]));
         }
+        self.pestanas_de_inicio(ui);
         let mut v: Vec<(String, Entrada)> = v
             .into_iter()
             .map(|e| {
@@ -76,6 +86,57 @@ impl App {
                     let s = if e.fija { s.on_hover_text(tr("Lo ha fijado quien administra este equipo")) } else if !tienda && e.sitio.pide_permiso() { s.on_hover_text(tr("Windows pedirá permiso de administrador")) } else { s };
                     if s.clicked() {
                         self.mandar(ui.ctx(), Orden::Inicio { nombre: nombre.clone(), sitio: e.sitio, id: e.id.clone(), si: !e.activa });
+                    }
+                    ui.painter().hline(r.left() + 40.0..=r.right(), r.bottom() + 3.0, Stroke::new(1.0, k.linea));
+                }
+            });
+        });
+    }
+
+    fn pestanas_de_inicio(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            for (t, n) in [(false, tr("Programas")), (true, tr("Tareas programadas"))] {
+                ui.selectable_value(&mut self.l.en_tareas, t, n);
+            }
+        });
+        ui.add_space(4.0);
+    }
+
+    fn tareas(&mut self, ui: &mut Ui) {
+        let k = colores(ui.ctx());
+        let tienda = crate::tienda::es();
+        if !std::mem::replace(&mut self.l.tareas_pedidas, true) {
+            self.en_segundo_plano(ui.ctx(), || Respuesta::Tareas(crate::tareas::lista()));
+        }
+        let Some(v) = self.l.tareas.clone() else {
+            ui.spinner();
+            return;
+        };
+        hoja(ui, |ui| {
+            ui.set_min_height(ui.available_height());
+            if tienda {
+                ui.label(RichText::new(tr("Para encender o apagar alguna, ábrelas en Windows.")).color(k.tenue));
+            }
+            if ui.button(tr("Abrir el programador de Windows")).clicked()
+                && let Err(f) = acciones::ejecutar("taskschd.msc", "", "open")
+            {
+                self.avisar(f.to_string(), true, None);
+            }
+            ui.add_space(4.0);
+            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                if v.is_empty() {
+                    ui.label(tr("Ningún programa ha puesto tareas."));
+                }
+                for t in v {
+                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 48.0), Sense::hover());
+                    self.icono(ui, &t.ficha, Rect::from_center_size(pos2(r.left() + 14.0, r.center().y), vec2(24.0, 24.0)));
+                    let z = escribir(ui, pos2(r.left() + 40.0, r.top() + 15.0), Align2::LEFT_CENTER, &t.nombre, negrita(14.0), k.tinta, r.width() - 300.0);
+                    escribir(ui, pos2(z.right() + 10.0, r.top() + 15.0), Align2::LEFT_CENTER, &t.cuando, FontId::proportional(12.5), if t.al_encender { k.marca } else { k.tenue }, r.right() - z.right() - 80.0);
+                    let abajo = if t.falta { tr("El programa ya no está: puedes apagarlo sin miedo.") } else { &t.orden };
+                    escribir(ui, pos2(r.left() + 40.0, r.top() + 34.0), Align2::LEFT_CENTER, abajo, FontId::proportional(12.5), k.tenue, r.width() - 130.0);
+                    let z = Rect::from_center_size(pos2(r.right() - 24.0, r.center().y), vec2(40.0, 22.0));
+                    if interruptor(&mut ui.new_child(UiBuilder::new().max_rect(z).id_salt(&t.ruta)), t.activa, !tienda, &t.nombre).clicked() {
+                        self.mandar(ui.ctx(), Orden::Tarea { nombre: t.nombre.clone(), ruta: t.ruta.clone(), si: !t.activa });
                     }
                     ui.painter().hline(r.left() + 40.0..=r.right(), r.bottom() + 3.0, Stroke::new(1.0, k.linea));
                 }
@@ -344,26 +405,26 @@ impl App {
                     }
                 });
                 ui.add(Label::new(RichText::new(tr("Al encenderlo se abre con Windows y sigue apuntando el historial aunque cierres esta ventana. Si no lo enciendes, al cerrar no queda nada en marcha.")).color(k.tenue)).wrap());
+                ui.separator();
+                let puesto = !crate::monitor::ventana().is_null();
+                ui.horizontal(|ui| {
+                    if interruptor(ui, puesto, true, tr("Monitor pequeño")).clicked() {
+                        a.monitor = !puesto;
+                        // Que el cambio llegue aunque se haya tocado desde el menú del icono.
+                        self.aj.monitor = puesto;
+                    }
+                    ui.label(fuerte(tr("Monitor pequeño"), 14.0));
+                });
+                ui.add(Label::new(RichText::new(tr("Una ventanita siempre a la vista con las cinco medidas. Arrástrala adonde quieras. Va con el icono junto al reloj.")).color(k.tenue)).wrap());
             });
+            self.lista_de_reglas(ui);
             hoja(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(fuerte(tr("Aspecto"), 16.0));
-                ui.horizontal(|ui| {
-                    for (t, n) in [(Tema::Sistema, tr("Como Windows")), (Tema::Claro, tr("Claro")), (Tema::Oscuro, tr("Oscuro"))] {
-                        ui.selectable_value(&mut a.tema, t, n);
-                    }
-                });
+                Self::elegir_tema(ui, &mut a.tema);
                 ui.add_space(6.0);
                 ui.label(tr("Idioma"));
-                ui.horizontal_wrapped(|ui| {
-                    use crate::idiomas::{IDIOMAS, actual};
-                    ui.selectable_value(&mut a.idioma, String::new(), tr("Como Windows"));
-                    for i in &IDIOMAS {
-                        // Las letras de otras escrituras solo se cargan al usarlas.
-                        let nombre = if i.codigo == actual().codigo { i.nombre } else { i.nombre.split(" · ").next().unwrap_or("") };
-                        ui.selectable_value(&mut a.idioma, i.codigo.to_string(), nombre);
-                    }
-                });
+                Self::elegir_idioma(ui, &mut a.idioma);
                 ui.add_space(6.0);
                 ui.checkbox(&mut a.encima, tr("Dejar esta ventana siempre encima"));
                 ui.checkbox(&mut a.suave, tr("Gráficas que se deslizan")).on_hover_text(tr("Se ven mejor y gastan un poco más, solo mientras miras Rendimiento."));
@@ -381,9 +442,72 @@ impl App {
                     ui.label(RichText::new(trf("Este programa usa ahora {} de procesador y {} de memoria. Cada mirada cuesta {} ms.", &[&(crate::formato::tanto(p.uso.cpu)), &(crate::formato::gigas(p.uso.memoria as f64)), &format_args!("{:.0}", self.foto.coste.as_secs_f64() * 1000.0)])).color(k.tenue));
                 }
             });
-            ui.label(RichText::new(trf("{} {} · Software libre (MIT) · No se conecta a internet.", &[&(crate::NOMBRE), &(env!("CARGO_PKG_VERSION"))])).small().color(k.tenue));
+            if !crate::tienda::es() {
+                self.versiones(ui, &mut a);
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Ver la bienvenida")).clicked() {
+                    self.bienvenida = Some(0);
+                }
+                if ui.button(tr("Seguir el proyecto en GitHub")).on_hover_text(super::bienvenida::PAGINA_DEL_PROYECTO).clicked() {
+                    self.abrir_web(super::bienvenida::PAGINA_DEL_PROYECTO);
+                }
+            });
+            let red = if crate::tienda::es() { tr("No se conecta a internet.") } else { tr("Solo se conecta a internet para buscar versiones nuevas, y si tú quieres.") };
+            ui.label(RichText::new(format!("{} {} · {} · {red}", crate::NOMBRE, env!("CARGO_PKG_VERSION"), tr("Software libre (MIT)"))).small().color(k.tenue));
         });
+        let monitor = a.monitor && !self.aj.monitor;
         self.cambiar_ajustes(ui.ctx(), a);
+        // Lo lleva el proceso del icono: si no está, se enciende.
+        if monitor
+            && crate::bandeja::ventana().is_null()
+            && let Err(e) = crate::bandeja::poner()
+        {
+            self.avisar(e, true, None);
+        }
+    }
+
+    fn versiones(&mut self, ui: &mut Ui, a: &mut crate::ajustes::Ajustes) {
+        let k = colores(ui.ctx());
+        hoja(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(fuerte(tr("Versiones nuevas"), 16.0));
+            ui.horizontal(|ui| {
+                if interruptor(ui, a.versiones, true, tr("Buscarlas una vez al día")).clicked() {
+                    a.versiones = !a.versiones;
+                }
+                ui.label(tr("Buscarlas una vez al día"));
+                if ui.add_enabled(!self.buscando, Button::new(tr("Buscar ahora"))).clicked() {
+                    self.buscar_version(ui.ctx(), true);
+                    a.mirado = self.aj.mirado;
+                }
+                if self.buscando {
+                    ui.spinner();
+                }
+            });
+            match self.version.clone() {
+                Some(Ok(None)) => _ = ui.label(tr("Tienes la última.")),
+                Some(Ok(Some(n))) => {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(fuerte(trf("Hay una nueva: la {}.", &[&n.version]), 14.0));
+                        if crate::version::instalada() {
+                            if ui.add_enabled(!self.buscando, Button::new(tr("Descargar e instalar"))).clicked() {
+                                self.buscando = true;
+                                let n = n.clone();
+                                self.en_segundo_plano(ui.ctx(), move || Respuesta::Instalador(crate::version::instalar(&n)));
+                            }
+                            if ui.button(tr("Ver qué trae")).clicked() {
+                                self.abrir_web(&n.pagina());
+                            }
+                        } else if ui.button(tr("Abrir la página de descarga")).clicked() {
+                            self.abrir_web(&n.pagina());
+                        }
+                    });
+                }
+                _ => {}
+            }
+            ui.add(Label::new(RichText::new(tr("Pregunta a GitHub, que ve tu dirección de internet, como cualquier página. No mando nada tuyo ni instalo nada sin que lo pulses.")).color(k.tenue)).wrap());
+        });
     }
 }
 

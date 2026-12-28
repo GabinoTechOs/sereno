@@ -13,13 +13,17 @@ mod icono;
 mod idiomas;
 mod inicio;
 mod mejoras;
+mod monitor;
 mod muestreo;
+mod reglas;
 mod saber;
 mod servicios;
 mod sistema;
+mod tareas;
 mod tienda;
 mod traidos;
 mod ui;
+mod version;
 mod volcar;
 
 /// Provisional: lo elige el usuario. Cambiarlo aquí, en `build.rs` y en `Cargo.toml`.

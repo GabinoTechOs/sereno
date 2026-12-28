@@ -213,6 +213,20 @@ impl App {
                 grande(ui, 150.0, &s, tramo, maximo(&s, 1048576.0), suave, &velocidad);
                 ui.add_space(10.0);
                 datos(ui, &[(tr("Trabajando"), tanto(d.activo)), (tr("Lee"), por_segundo(d.lee)), (tr("Escribe"), por_segundo(d.escribe)), (tr("Tamaño"), gigas(d.tamano as f64)), (tr("Temperatura"), d.grados.map_or(tr("No la da").into(), |g| format!("{g:.0} °C")))]);
+                if let Some(s) = &d.salud {
+                    ui.add_space(6.0);
+                    let mal = s.avisa || s.gastado.is_some_and(|x| x >= 100);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(if mal { "\u{E7BA}" } else { "\u{E73E}" }).font(simbolo(14.0)).color(if mal { k.mal } else { k.bien }));
+                        ui.label(fuerte(if s.avisa { tr("El disco avisa de que puede fallar: copia ya lo importante a otro sitio.") } else if mal { tr("Ha pasado la vida que le calcula el fabricante. Ten copia de lo importante.") } else { tr("El disco dice que está bien") }, 13.5));
+                    });
+                    let mut v = vec![];
+                    v.extend(s.gastado.map(|x| (tr("Vida gastada"), tanto(x as f32))));
+                    v.extend(s.escrito.map(|x| (tr("Escrito en total"), gigas(x as f64))));
+                    v.extend(s.horas.map(|x| (tr("Encendido en total"), trf("{} horas", &[&x]))));
+                    v.extend(s.errores.map(|x| (tr("Errores"), x.to_string())));
+                    datos(ui, &v);
+                }
                 for l in d.letras.split_whitespace() {
                     let (libre, total) = crate::sistema::equipo::espacio(&format!("{l}\\"));
                     if total > 0 {

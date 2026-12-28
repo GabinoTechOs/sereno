@@ -3,7 +3,10 @@
 param([string]$Exe, [int]$Segundos = 12)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
-Add-Type -Name V -Namespace M -MemberDefinition '[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);[DllImport("user32.dll")]public static extern bool IsHungAppWindow(IntPtr h);'
+Add-Type -Name V -Namespace M -MemberDefinition '[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);[DllImport("user32.dll")]public static extern bool IsHungAppWindow(IntPtr h);
+delegate bool En(IntPtr h, IntPtr l); [DllImport("user32.dll")]static extern bool EnumWindows(En f, IntPtr l); [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")]static extern bool GetClientRect(IntPtr h, out R r); struct R { public int l, t, r, b; }
+// La primera ventana de un proceso puede ser una auxiliar que no se ve: vale la visible y de tamaño normal.
+public static IntPtr Ventana(int pid) { IntPtr x = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); R r; if (p == pid && IsWindowVisible(h) && GetClientRect(h, out r) && r.r > 400) { x = h; return false; } return true; }, IntPtr.Zero); return x; }'
 $env:__COMPAT_LAYER = 'RunAsInvoker'
 function Gasto($p, $s) {
   $p.Refresh(); $a = $p.TotalProcessorTime.TotalMilliseconds; $t = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep $s
@@ -17,12 +20,12 @@ function Medir($que, $ruta, $con) {
     if ($con) { Start-Process $ruta $con } else { Start-Process $ruta }
     # El de Windows se vuelve a lanzar a sí mismo: se busca por nombre y no por el que se abrió.
     $n = [IO.Path]::GetFileNameWithoutExtension($ruta); $p = $null
-    while (!$p -and $t.ElapsedMilliseconds -lt 15000) { $p = Get-Process $n -ea 0 | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if (!$p) { Start-Sleep -m 5 } }
+    while (!$p -and $t.ElapsedMilliseconds -lt 15000) { $p = Get-Process $n -ea 0 | Where-Object { [M.V]::Ventana($_.Id) -ne [IntPtr]::Zero } | Select-Object -First 1; if (!$p) { Start-Sleep -m 5 } }
     $null = $p.Handle; $veces += $t.ElapsedMilliseconds
     if ($_ -lt 3) { Start-Sleep -m 700; $null = $p.CloseMainWindow(); if (!$p.WaitForExit(4000)) { $p.Kill() }; Start-Sleep -m 300 }
   }
   Start-Sleep 4; $v = Gasto $p $Segundos
-  $null = [M.V]::ShowWindow($p.MainWindowHandle, 7); Start-Sleep 2; $m = Gasto $p $Segundos
+  $null = [M.V]::ShowWindow([M.V]::Ventana($p.Id), 7); Start-Sleep 2; $m = Gasto $p $Segundos
   $null = $p.CloseMainWindow(); if (!$p.WaitForExit(4000)) { $p.Kill() }
   [pscustomobject]@{ Programa = $que; 'Abre (ms)' = $veces -join ' / '; 'CPU a la vista %' = $v[0]; 'Memoria MB' = $v[1]; 'CPU minimizado %' = $m[0]; 'Memoria min. MB' = $m[1] }
 }
