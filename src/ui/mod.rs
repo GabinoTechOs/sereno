@@ -1,5 +1,6 @@
 //! La ventana.
 
+mod abrir;
 mod bienvenida;
 mod detalle;
 mod estilo;
@@ -91,6 +92,7 @@ pub enum Orden {
     Quitar(Traido),
     Volver(Traido),
     BorrarHistorial,
+    Abrir { que: String, permiso: bool },
     PonerTermometro,
     /// Si también se quita PawnIO.
     QuitarTermometro(bool),
@@ -137,6 +139,8 @@ impl Orden {
                 let r = if let Orden::QuitarTermometro(todo) = self { crate::temperatura::apagar(*todo) } else { crate::temperatura::encender() };
                 r.or_else(|f| if f == Fallo::Reiniciar { Ok(f.to_string()) } else { Err(f) })
             }
+            // Si pide permiso, lo pregunta Windows para ese programa.
+            Orden::Abrir { que, permiso } => acciones::abrir_escrito(que, *permiso).map(|_| String::new()),
             Orden::Ubicacion(r) => acciones::ubicacion(r).map(|_| String::new()),
         }
     }
@@ -226,6 +230,7 @@ pub struct App {
     regla: Option<crate::reglas::Regla>,
     termometro: Option<termometro::Pregunta>,
     termometro_ocupado: bool,
+    nuevo: Option<abrir::Nuevo>,
     /// La última búsqueda de versiones, y si hay algo en marcha.
     version: Option<Result<Option<crate::version::Nueva>, String>>,
     buscando: bool,
@@ -242,7 +247,7 @@ impl App {
         let m = Muestreo::arrancar(aj.ritmo, aj.historial && medir.is_none(), move || ctx.request_repaint());
         let (tx, rx) = channel();
         let bienvenida = (!aj.bienvenida && pagina.is_none() && medir.is_none()).then_some(0);
-        let mut a = App { bienvenida, reglas: crate::reglas::leer(), regla: None, termometro: None, termometro_ocupado: false, version: None, buscando: false, m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, d: None, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 }, midiendo: medir.is_some(), medida: medir.map(medir::Medida::nueva) };
+        let mut a = App { bienvenida, reglas: crate::reglas::leer(), regla: None, termometro: None, termometro_ocupado: false, nuevo: None, version: None, buscando: false, m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, d: None, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 }, midiendo: medir.is_some(), medida: medir.map(medir::Medida::nueva) };
         a.pedir_listas(&cc.egui_ctx);
         std::thread::spawn(crate::version::limpiar);
         if a.aj.versiones && !crate::tienda::es() && !a.midiendo && ahora().saturating_sub(a.aj.mirado) > 24 * 3600 {
@@ -642,6 +647,7 @@ impl eframe::App for App {
         }
         let oculta = ctx.input(|i| i.viewport().minimized == Some(true));
         crate::temperatura::a_la_vista(!oculta);
+        crate::sistema::nvidia::MIRAN.store(!oculta && self.pagina == Pagina::Rendimiento && self.mira_grafica(), Relaxed);
         if self.m.oculta.swap(oculta, Relaxed) && !oculta {
             self.m.ahora();
         }
@@ -682,6 +688,7 @@ impl eframe::App for App {
         self.ventana_detalle(&ctx);
         self.ventana_regla(&ctx);
         self.ventana_termometro(&ctx);
+        self.ventana_abrir(&ctx);
         self.bienvenida(&ctx);
         self.dialogos(&ctx);
         self.avisos(&ctx);

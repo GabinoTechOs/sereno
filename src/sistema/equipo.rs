@@ -118,7 +118,19 @@ pub struct Grafica {
     pub motores: Vec<(&'static str, f32)>,
     pub memoria: u64,
     pub memoria_total: u64,
+    /// La que toma de la RAM. Una NPU solo tiene de esta.
+    pub prestada: u64,
+    pub prestada_total: u64,
     pub grados: Option<f32>,
+    /// Acelerador de inteligencia artificial, no una gráfica.
+    pub npu: bool,
+    pub mhz: Option<f32>,
+    pub vatios: Option<f32>,
+    /// Tanto por ciento de lo que puede gastar.
+    pub gasto: Option<f32>,
+    pub vueltas: Option<u32>,
+    /// Versión y fecha del controlador.
+    pub controlador: String,
 }
 
 /// Lo que no cambia mientras el PC está encendido.
@@ -455,6 +467,9 @@ struct Adaptador {
     luid: LUID,
     nombre: String,
     segmentos: u32,
+    motores: u32,
+    npu: bool,
+    controlador: String,
 }
 
 pub struct Contadores {
@@ -479,6 +494,28 @@ pub struct Lectura {
 fn preguntar<T>(h: u32, tipo: i32, x: &mut T) -> bool {
     let q = D3DKMT_QUERYADAPTERINFO { hAdapter: h, Type: tipo, pPrivateDriverData: (x as *mut T).cast::<c_void>(), PrivateDriverDataSize: size_of::<T>() as u32 };
     unsafe { D3DKMTQueryAdapterInfo((&raw const q).cast_mut()) == 0 }
+}
+
+/// Versión y fecha del controlador de la gráfica o la NPU que se llama así.
+fn controlador(nombre: &str) -> String {
+    for clase in ["{4d36e968-e325-11ce-bfc1-08002be10318}", "{f01a9d53-3ff6-48d2-9f97-c8a7004be10c}"] {
+        for i in 0..32 {
+            let c = format!("SYSTEM\\CurrentControlSet\\Control\\Class\\{clase}\\{i:04}");
+            let dato = |v: &str| registro_texto(HKEY_LOCAL_MACHINE, &c, v);
+            if !nombre.is_empty() && dato("DriverDesc").is_some_and(|d| d == nombre) {
+                return [dato("DriverVersion"), dato("DriverDate").map(|f| fecha(&f))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            }
+        }
+    }
+    String::new()
+}
+
+/// De `7-22-2026`, mes primero, a `2026-07-22`, que no se confunde en ningún idioma.
+fn fecha(x: &str) -> String {
+    match x.split('-').map(|n| n.parse::<u32>()).collect::<Result<Vec<_>, _>>().as_deref() {
+        Ok([m, d, a]) => format!("{a}-{m:02}-{d:02}"),
+        _ => x.into(),
+    }
 }
 
 /// De `pid_123_luid_0x0_0xBB37_phys_0_eng_3_engtype_3D` saca el pid, la gráfica, el motor y su tipo.
@@ -527,8 +564,10 @@ impl Contadores {
                     let mut s: D3DKMT_QUERYSTATISTICS = std::mem::zeroed();
                     s.Type = D3DKMT_QUERYSTATISTICS_ADAPTER;
                     s.AdapterLuid = a.AdapterLuid;
-                    let segmentos = if D3DKMTQueryStatistics(&s) == 0 { s.QueryResult.AdapterInformation.NbSegments } else { 0 };
-                    Some(Adaptador { h: a.hAdapter, luid: a.AdapterLuid, nombre: texto(&r.AdapterString), segmentos })
+                    let (segmentos, motores) = if D3DKMTQueryStatistics(&s) == 0 { (s.QueryResult.AdapterInformation.NbSegments, s.QueryResult.AdapterInformation.NodeCount) } else { (0, 0) };
+                    let nombre = texto(&r.AdapterString);
+                    // Bit 11: solo calcula, no dibuja. Así se presentan las NPU.
+                    Some(Adaptador { h: a.hAdapter, luid: a.AdapterLuid, controlador: controlador(&nombre), nombre, segmentos, motores, npu: tipo >> 11 & 1 == 1 })
                 })
                 .collect();
             Contadores { consulta, motores, velocidad, graficas, bloque: vec![] }
@@ -575,7 +614,7 @@ impl Contadores {
                 *x = x.max(v.min(100.0));
             }
             for a in &self.graficas {
-                let mut g = Grafica { nombre: a.nombre.clone(), ..Default::default() };
+                let mut g = Grafica { nombre: a.nombre.clone(), npu: a.npu, controlador: a.controlador.clone(), vatios: super::nvidia::vatios(&a.nombre), ..Default::default() };
                 for ((_, _), (tipo, v)) in motores.iter().filter(|x| x.0.0 == a.luid.LowPart) {
                     let v = v.min(100.0);
                     match g.motores.iter_mut().find(|m| m.0 == *tipo) {
@@ -585,9 +624,17 @@ impl Contadores {
                     g.uso = g.uso.max(v);
                 }
                 let mut p: D3DKMT_ADAPTER_PERFDATA = std::mem::zeroed();
-                if preguntar(a.h, KMTQAITYPE_ADAPTERPERFDATA, &mut p) && (10..1300).contains(&{ p.Temperature }) {
-                    g.grados = Some(p.Temperature as f32 / 10.0);
+                if preguntar(a.h, KMTQAITYPE_ADAPTERPERFDATA, &mut p) {
+                    g.grados = (10..1300).contains(&{ p.Temperature }).then_some(p.Temperature as f32 / 10.0);
+                    g.gasto = (1..2000).contains(&{ p.Power }).then_some(p.Power as f32 / 10.0);
+                    g.vueltas = (1..20_000).contains(&{ p.FanRPM }).then_some(p.FanRPM);
                 }
+                // La velocidad del motor que va más deprisa.
+                let hz = (0..a.motores.min(64)).filter_map(|i| {
+                    let mut n = D3DKMT_NODE_PERFDATA { NodeOrdinal: i, ..Default::default() };
+                    preguntar(a.h, KMTQAITYPE_NODEPERFDATA, &mut n).then_some(n.Frequency)
+                });
+                g.mhz = hz.max().filter(|x| (1_000_000..10_000_000_000).contains(x)).map(|x| x as f32 / 1e6);
                 for i in 0..a.segmentos {
                     let mut s: D3DKMT_QUERYSTATISTICS = std::mem::zeroed();
                     s.Type = D3DKMT_QUERYSTATISTICS_SEGMENT;
@@ -599,6 +646,11 @@ impl Contadores {
                         if x.Aperture == 0 {
                             g.memoria += x.BytesResident;
                             g.memoria_total += x.CommitLimit;
+                        } else {
+                            g.prestada += x.BytesResident;
+                            if x.CommitLimit < u64::MAX {
+                                g.prestada_total = g.prestada_total.max(x.CommitLimit);
+                            }
                         }
                     }
                 }
@@ -618,6 +670,23 @@ mod pruebas {
         assert_eq!(partir("pid_123_luid_0x00000000_0x0000BB37_phys_0_eng_3_engtype_VideoDecode"), Some((123, 0xBB37, 3, "VideoDecode")));
         assert_eq!(partir("pid_x_luid_"), None);
         assert_eq!(motor("Compute_0"), "Cálculo");
+    }
+
+    #[test]
+    fn fecha_del_controlador() {
+        assert_eq!(fecha("7-2-2026"), "2026-07-02");
+        assert_eq!(fecha("ayer"), "ayer");
+    }
+
+    #[test]
+    #[ignore = "enseña lo que da cada gráfica de este equipo"]
+    fn ver_graficas() {
+        super::super::nvidia::MIRAN.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut c = Contadores::nuevos();
+        std::thread::sleep(Duration::from_secs(1));
+        for g in c.leer().graficas {
+            println!("{} npu={} {:?} °C {:?} MHz {:?} W {:?} % {:?} rpm, {} / {}, prestada {} / {}, {}", g.nombre, g.npu, g.grados, g.mhz, g.vatios, g.gasto, g.vueltas, g.memoria, g.memoria_total, g.prestada, g.prestada_total, g.controlador);
+        }
     }
 
     #[test]

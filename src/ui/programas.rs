@@ -277,6 +277,11 @@ impl App {
                 if b.drag_stopped() && std::mem::take(&mut self.p.diana) {
                     self.senalar(ui.ctx());
                 }
+                let b = ui.add(Button::new(RichText::new("\u{E710}").font(simbolo(14.0))).min_size(vec2(34.0, 30.0)));
+                b.widget_info(|| WidgetInfo::labeled(Role::Button, true, tr("Abrir algo")));
+                if b.on_hover_text(tr("Abrir algo (Ctrl+N)")).clicked() {
+                    self.nuevo.get_or_insert_default();
+                }
                 if self.p.quieta {
                     ui.label(RichText::new(tr("Lista quieta")).small().color(k.tenue)).on_hover_text(tr("Mientras mueves el ratón por la lista, las filas no cambian de sitio. Las cifras sí."));
                 }

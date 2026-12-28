@@ -71,7 +71,7 @@ impl App {
         }
         for (i, g) in f.graficas.iter().enumerate() {
             let grados = g.grados.map_or(String::new(), |g| format!(" · {g:.0} °C"));
-            v.push((Que::Grafica(i), tr("Gráfica").into(), tanto(g.uso) + &grados, 4, sacar(&minuto, |p| p.graficas.get(i).map(|x| x[0])), 100.0));
+            v.push((Que::Grafica(i), if g.npu { "NPU" } else { tr("Gráfica") }.into(), tanto(g.uso) + &grados, 4, sacar(&minuto, |p| p.graficas.get(i).map(|x| x[0])), 100.0));
         }
         if !v.iter().any(|x| x.0 == self.r.que) {
             self.r.que = Que::Procesador;
@@ -118,7 +118,7 @@ impl App {
             Que::Memoria => (tr("Memoria").into(), fijo.ram.clone()),
             Que::Disco(i) => (trf("Disco {}", &[&(f.discos[i].letras)]), format!("{} · {}", f.discos[i].nombre, if f.discos[i].ssd { "SSD" } else { tr("Disco duro") })),
             Que::Red(i) => (f.tarjetas[i].tipo.into(), f.tarjetas[i].nombre.clone()),
-            Que::Grafica(i) => (tr("Gráfica").into(), f.graficas[i].nombre.clone()),
+            Que::Grafica(i) => (if f.graficas[i].npu { "NPU" } else { tr("Gráfica") }.into(), f.graficas[i].nombre.clone()),
         };
         let botones = |ui: &mut Ui, elegido: &mut usize| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -267,15 +267,32 @@ impl App {
                 ui.label(RichText::new(tr("Uso")).small().color(k.tenue));
                 grande(ui, 170.0, &[uno(tr("Uso"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[0])))], tramo, 100.0, suave, &porciento);
                 ui.add_space(8.0);
-                ui.label(RichText::new(tr("Memoria propia")).small().color(k.tenue));
-                grande(ui, 140.0, &[uno(tr("Memoria"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[1])))], tramo, (g.memoria_total as f32).max(1.0), suave, &bytes);
+                let (memoria, usada, total) = if g.npu { (tr("Memoria que toma de la RAM"), g.prestada, g.prestada_total) } else { (tr("Memoria propia"), g.memoria, g.memoria_total) };
+                ui.label(RichText::new(memoria).small().color(k.tenue));
+                grande(ui, 140.0, &[uno(tr("Memoria"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[1])))], tramo, (total as f32).max(1.0), suave, &bytes);
                 ui.add_space(10.0);
-                let mut v = vec![(tr("Uso"), tanto(g.uso)), (tr("Memoria propia"), trf("{} de {}", &[&gigas(g.memoria as f64), &gigas(g.memoria_total as f64)])), (tr("Temperatura"), g.grados.map_or(tr("No la da").into(), |x| format!("{x:.0} °C")))];
+                let mut v = vec![(tr("Uso"), tanto(g.uso)), (memoria, trf("{} de {}", &[&gigas(usada as f64), &gigas(total as f64)])), (tr("Temperatura"), g.grados.map_or(tr("No la da").into(), |x| format!("{x:.0} °C")))];
+                // Lo que este aparato no da, no se enseña.
+                v.extend(g.mhz.map(|x| (tr("Velocidad"), format!("{x:.0} MHz"))));
+                v.extend(g.vatios.map(|x| format!("{x:.0} W")).or(g.gasto.map(|x| trf("{} de su máximo", &[&tanto(x)]))).map(|x| (tr("Consumo"), x)));
+                v.extend(g.vueltas.map(|x| (tr("Ventilador"), trf("{} vueltas por minuto", &[&x]))));
+                if !g.npu && g.prestada_total > 0 {
+                    v.push((tr("Memoria que toma de la RAM"), gigas(g.prestada as f64)));
+                }
                 let mut m = g.motores.clone();
                 m.sort_by_key(|x| x.0);
                 v.extend(m.into_iter().map(|(t, x)| (t, tanto(x))));
                 datos(ui, &v);
+                if !g.controlador.is_empty() {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(trf("Controlador: {}", &[&g.controlador])).small().color(k.tenue));
+                }
             }
         }
+    }
+
+    /// Si se está viendo una gráfica: lo que solo se pregunta entonces.
+    pub fn mira_grafica(&self) -> bool {
+        matches!(self.r.que, Que::Grafica(_))
     }
 }

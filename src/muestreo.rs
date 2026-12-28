@@ -215,14 +215,14 @@ fn punto(f: &Foto) -> Punto {
     let elegidos = destacados(&f.grupos.iter().map(|g| como(&g.uso)).collect::<Vec<_>>());
     let disco = f.discos.iter().map(|d| d.activo).fold(0.0, f32::max);
     let red = f.tarjetas.iter().map(|t| t.baja + t.sube).sum::<f64>() as f32;
-    let gpu = f.graficas.iter().map(|g| g.uso).fold(0.0, f32::max);
+    let gpu = f.graficas.iter().filter(|g| !g.npu).map(|g| g.uso).fold(0.0, f32::max);
     Punto {
         hora: SystemTime::now(),
         v: [f.cpu, f.memoria.usada() as f32 / f.memoria.total.max(1) as f32 * 100.0, disco, red, gpu],
         nucleos: f.nucleos.clone().into(),
         discos: f.discos.iter().map(|d| [d.activo, d.lee as f32, d.escribe as f32]).collect(),
         tarjetas: f.tarjetas.iter().map(|t| [t.baja as f32, t.sube as f32]).collect(),
-        graficas: f.graficas.iter().map(|g| [g.uso, g.memoria as f32]).collect(),
+        graficas: f.graficas.iter().map(|g| [g.uso, if g.npu { g.prestada } else { g.memoria } as f32]).collect(),
         destacan: elegidos.into_iter().map(|n| (f.grupos[n].nombre.as_str().into(), f.grupos[n].ficha.as_str().into(), como(&f.grupos[n].uso))).collect(),
     }
 }

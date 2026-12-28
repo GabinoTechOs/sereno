@@ -493,9 +493,20 @@ fn guardar(r: &Path, a: &Apuntes) -> Result<(), Fallo> {
     std::fs::write(&n, serde_json::to_string_pretty(a).unwrap()).and_then(|_| std::fs::rename(&n, r)).map_err(|e| Fallo::Otro(trf("No se pudo apuntar cómo estaba, así que no se ha tocado: {}", &[&e])))
 }
 
+/// En Windows 10 no hacen nada: se tocaría el registro para nada.
+const SOLO_11: [&str; 5] = ["ventana", "izquierda", "finalizar", "menu", "widgets"];
+
+fn es_11() -> bool {
+    static ES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ES.get_or_init(|| crate::sistema::equipo::registro_texto(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuildNumber").and_then(|x| x.parse().ok()).is_none_or(|x: u32| x >= 22000))
+}
+
 impl Mejora {
     /// `None` si este equipo no la admite.
     pub fn puesta(&self) -> Option<bool> {
+        if SOLO_11.contains(&self.id) && !es_11() {
+            return None;
+        }
         self.valores.iter().map(|v| v.leer().ok().map(|x| v.puesta(&x))).try_fold(true, |a, b| Some(a & b?))
     }
 
@@ -728,6 +739,7 @@ mod pruebas {
             println!("{}: {:?} {:?}", m.id, m.puesta(), m.valores.iter().map(|v| v.leer().ok().flatten()).collect::<Vec<_>>());
             assert!(m.puesta().is_some() || m.id == "energia" || m.grupo == SERVICIOS, "{}", m.id);
             assert_eq!(MEJORAS.iter().filter(|x| x.id == m.id).count(), 1);
+            assert!(SOLO_11.iter().all(|i| MEJORAS.iter().any(|m| m.id == *i)));
             for v in m.valores {
                 assert!(v.puesta(&v.quiero(&v.leer().unwrap_or(Some("510".into())))), "{}", m.id);
                 assert!(!v.puesta(&v.fabrica()), "{}", m.id);

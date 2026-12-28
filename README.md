@@ -25,6 +25,8 @@ No está firmado, así que Windows puede avisar de que el editor es desconocido.
 - **Programas.** Agrupados, en árbol, en lista o en un mapa donde lo que más gasta es más grande, con procesador, memoria, disco, red y gráfica. La lista no salta mientras mueves el ratón. Cada proceso conocido trae su explicación.
 - **Cerrar con cuidado.** Primero pide cerrar, y el programa puede preguntarte si guardas. Forzar va aparte y avisa. Lo que apagaría Windows no se puede cerrar. También reinicia, pausa y pone en modo tranquilo, a uno o a varios a la vez.
 - **Qué ha pasado.** Hasta 30 días atrás: si el PC se atascó, ves quién era. Se guarda solo en tu PC, y se puede apagar y borrar.
+- **Abrir algo nuevo.** Con Ctrl + N, o con el botón + de Programas: un programa, una carpeta, un documento o una web.
+- **La gráfica a fondo.** Velocidad, consumo, ventilador y controlador, si tu gráfica los da. Si tienes una NPU, también sale.
 - **Más detalles.** Prioridad, núcleos, archivos abiertos, piezas, hilos y quién firma cada programa.
 - **Reglas.** Modo tranquilo, prioridad, núcleos o «no dejar que se abra», cada vez que se abra un programa. Funcionan con Sereno abierto o con su icono puesto.
 - **Icono junto al reloj y monitor pequeño.** Con la cifra que elijas, y una ventanita con las cinco. Vienen apagados.
@@ -63,6 +65,8 @@ Funciona sin administrador. Si una acción lo necesita, Windows te lo pide solo 
 
 - Cortar conexiones solo funciona con IPv4 y pide permiso de administrador.
 - La salud del disco no sale en los USB ni con controladores que no son de Windows. En los SATA no sale la vida gastada.
+- Los vatios de la gráfica solo salen en las NVIDIA. En las demás sale el tanto por ciento, si lo dan.
+- La NPU, Windows 10 (22H2) y los PC con procesador ARM no se han probado en equipos de verdad.
 - A los programas abiertos como administrador no les llegan las reglas.
 - La temperatura del procesador solo se lee en AMD Ryzen, Threadripper y EPYC (Zen o posterior). Los Intel, de momento, no.
 - Sin administrador, la cifra de disco de cada programa puede contar algo de más, porque Windows no separa los archivos de lo que los programas se pasan entre ellos.

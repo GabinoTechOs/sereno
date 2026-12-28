@@ -6,7 +6,7 @@ Las funciones de Argus salen de su página. Las cifras, de abrirlo en este PC co
 
 ## Función por función
 
-«Fase» es cuándo se hace en Sereno. Las fases 1, 2 y 3 están hechas.
+«Fase» es cuándo se hace en Sereno. Están hechas todas, salvo lo que se explica en la 4.
 
 | | Argus | Sereno al empezar | Fase |
 |---|---|---|---|
@@ -26,12 +26,12 @@ Las funciones de Argus salen de su página. Las cifras, de abrirlo en este PC co
 | Salud de los discos | Sí | Solo la temperatura | 3 |
 | Tareas programadas en el arranque | Sí | No | 3 |
 | Monitor pequeño en el escritorio | Sí, y en la barra de tareas | No | 3 |
-| Abrir una tarea nueva | Sí | No | 4 |
-| NPU, vatios y más datos de la gráfica | Sí | Uso, memoria, motores y temperatura | 4 |
+| Abrir una tarea nueva | Sí | No | 4: Ctrl+N |
+| NPU, vatios y más datos de la gráfica | Sí | Uso, memoria, motores y temperatura | 4: velocidad, consumo, ventilador, controlador y NPU. Los vatios, solo en NVIDIA |
 | Temperatura del procesador | Sí, instalando un controlador | No | 3: con PawnIO, opcional y apagada |
 | Actualizarse solo | Sí | No | 3: apagado de fábrica, y nunca instala sin que lo pulses |
-| ARM64 y Windows 10 | Sí | No | 4 |
-| Preguntas desde una IA (MCP) | Sí, apagado de fábrica | No | 4 |
+| ARM64 y Windows 10 | Sí | No | 4: preparado; falta probarlo en equipos de verdad |
+| Preguntas desde una IA (MCP) | Sí, apagado de fábrica | No | No se hace: abre los datos del PC a otros programas y casi nadie lo usaría |
 | Bienvenida la primera vez | Sí, varios pasos | No | 3 |
 | Idiomas | 15 | 10 | — |
 

@@ -218,6 +218,50 @@ impl Receta {
     }
 }
 
+/// Abre lo que se escribe a mano: programa con sus parámetros, carpeta, documento o web.
+pub fn abrir_escrito(que: &str, permiso: bool) -> Result<(), Fallo> {
+    let que = expandir(que.trim());
+    let (programa, resto) = partir(&que, |r| std::path::Path::new(r).exists());
+    let casa = std::env::var("USERPROFILE").unwrap_or_default();
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), if permiso { ancha("runas").as_ptr() } else { std::ptr::null() }, ancha(programa).as_ptr(), ancha(resto).as_ptr(), ancha(&casa).as_ptr(), SW_SHOWNORMAL) };
+    match unsafe { GetLastError() } {
+        _ if r as usize > 32 => Ok(()),
+        ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Err(Fallo::Otro(trf("No encuentro «{}».", &[&programa]))),
+        e => Err(Fallo::de(e)),
+    }
+}
+
+fn expandir(x: &str) -> String {
+    let (x, mut b) = (ancha(x), vec![0u16; 4096]);
+    let n = unsafe { windows_sys::Win32::System::Environment::ExpandEnvironmentStringsW(x.as_ptr(), b.as_mut_ptr(), b.len() as u32) } as usize;
+    crate::sistema::nt::texto(if (1..=b.len()).contains(&n) { &b } else { &x })
+}
+
+/// Separa el programa de lo que se le pasa. Una ruta con espacios que existe vale entera aunque no lleve comillas.
+fn partir(que: &str, existe: impl Fn(&str) -> bool) -> (&str, &str) {
+    if let Some(r) = que.strip_prefix('"') {
+        return r.split_once('"').map_or((r, ""), |(a, b)| (a, b.trim_start()));
+    }
+    let cortes = que.match_indices(' ').map(|x| x.0).chain([que.len()]);
+    let i = cortes.rev().find(|i| existe(&que[..*i])).or(que.find(' ')).unwrap_or(que.len());
+    (&que[..i], que[i..].trim_start())
+}
+
+/// La ventana de Windows para elegir un archivo. Hay que llamarla desde un hilo suyo.
+pub fn elegir_archivo() -> Option<String> {
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok()?;
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        d.Show(Some(windows::Win32::Foundation::HWND(GetForegroundWindow()))).ok()?;
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let r = p.to_string().ok();
+        CoTaskMemFree(Some(p.0.cast()));
+        r
+    }
+}
+
 /// Quita el primer trozo de una orden, con o sin comillas.
 fn sin_programa(orden: &str) -> &str {
     let o = orden.trim_start();
@@ -383,6 +427,19 @@ pub fn atender(args: &[String]) -> u32 {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn lo_escrito_a_mano() {
+        let nada = |_: &str| false;
+        assert_eq!(partir("notepad", nada), ("notepad", ""));
+        assert_eq!(partir("ping -t 1.1.1.1", nada), ("ping", "-t 1.1.1.1"));
+        assert_eq!(partir("\"C:\\A b\\c.exe\"  /x", nada), ("C:\\A b\\c.exe", "/x"));
+        let hay = |r: &str| r == "C:\\A b\\c.exe" || r == "C:\\A b";
+        assert_eq!(partir("C:\\A b\\c.exe /x y", hay), ("C:\\A b\\c.exe", "/x y"));
+        assert_eq!(partir("C:\\A b", hay), ("C:\\A b", ""));
+        assert_eq!(partir("", nada), ("", ""));
+        assert!(!expandir("%windir%\\system32").contains('%'));
+    }
     use std::process::Command;
 
     #[test]

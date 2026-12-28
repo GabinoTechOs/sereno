@@ -20,7 +20,7 @@ pub fn volcar(archivo: &str, segundos: u64) {
             "hora": hora, "cpu": x.cpu, "mhz": x.mhz, "grados": x.grados.and_then(|g| g.ok()), "usada": x.memoria.usada(), "comprometida": x.memoria.comprometida,
             "discos": x.discos.iter().map(|d| serde_json::json!([d.numero, d.activo, d.lee, d.escribe, d.grados])).collect::<Vec<_>>(),
             "red": x.tarjetas.iter().map(|t| [t.baja, t.sube]).collect::<Vec<_>>(),
-            "gpu": x.graficas.iter().map(|g| serde_json::json!([g.uso, g.memoria, g.grados])).collect::<Vec<_>>(),
+            "gpu": x.graficas.iter().map(|g| serde_json::json!([g.uso, g.memoria, g.grados, g.mhz, g.gasto])).collect::<Vec<_>>(),
             "coste_ms": x.coste.as_secs_f64() * 1000.0, "procesos": procesos,
         });
         let _ = writeln!(f, "{j}");
