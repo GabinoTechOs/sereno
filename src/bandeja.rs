@@ -269,6 +269,7 @@ pub fn correr() {
         }
         pintar(v, NIM_ADD);
         let aviso = v as isize;
+        crate::temperatura::a_la_vista(a.monitor);
         let _ = M.set(Muestreo::arrancar(RITMO, a.historial, move || _ = PostMessageW(aviso as HWND, HAY_LECTURA, 0, 0)));
         crate::monitor::poner(a.monitor);
         let mut m = std::mem::zeroed();

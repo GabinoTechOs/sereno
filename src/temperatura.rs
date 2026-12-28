@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -111,12 +112,23 @@ fn preguntar() -> Result<f32, Falta> {
     Err(Falta::Termometro)
 }
 
+/// Si hay alguien viendo la cifra. Si no, no se pregunta, y el termómetro se cierra al minuto.
+static A_LA_VISTA: AtomicBool = AtomicBool::new(true);
+
+pub fn a_la_vista(si: bool) {
+    A_LA_VISTA.store(si, Relaxed);
+}
+
 /// Pregunta en su propio hilo, para no parar nada más. `None` mientras esté apagada.
 pub fn vigilar() -> Receiver<Option<Result<f32, Falta>>> {
     let (di, oir) = channel();
     if se_puede() {
         std::thread::spawn(move || {
             loop {
+                if !A_LA_VISTA.load(Relaxed) {
+                    std::thread::sleep(Duration::from_millis(500));
+                    continue;
+                }
                 let x = puesta().then(preguntar);
                 let espera = if matches!(x, Some(Ok(_))) { 2 } else { 5 };
                 if di.send(x).is_err() {

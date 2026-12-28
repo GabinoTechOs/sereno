@@ -641,6 +641,7 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         let oculta = ctx.input(|i| i.viewport().minimized == Some(true));
+        crate::temperatura::a_la_vista(!oculta);
         if self.m.oculta.swap(oculta, Relaxed) && !oculta {
             self.m.ahora();
         }

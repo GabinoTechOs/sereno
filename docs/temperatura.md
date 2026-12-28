@@ -7,7 +7,7 @@ Viene apagada. Windows no da esa cifra: hay que leerla dentro del procesador, y 
 | | Quién lo hace | Dónde queda | Cuándo funciona |
 |---|---|---|---|
 | [PawnIO](https://pawnio.eu/) 2.2.0 | namazso | Controladores de Windows | Siempre cargado, sin hacer nada hasta que se le pide |
-| Termómetro de Sereno | Este proyecto | `C:\Program Files\Sereno Termometro` | Se abre cuando Sereno mira y se cierra al minuto |
+| Termómetro de Sereno | Este proyecto | `C:\Program Files\Sereno Termometro` | Se abre cuando Sereno enseña la cifra y se cierra al minuto de dejar de hacerlo |
 
 Sereno descarga PawnIO y sus módulos de las páginas oficiales de GitHub ([instalador](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), [módulos](https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12)). La huella SHA-256 de esas dos versiones está escrita en el código: si lo descargado es otra cosa, no se instala. También se comprueba que el instalador vaya firmado por su autor, y PawnIO comprueba la firma del módulo.
 
@@ -34,7 +34,7 @@ La ventana de Sereno sigue sin permiso de administrador.
 
 Los AMD con núcleos Zen: Ryzen, Threadripper y EPYC. Sale la misma cifra que AMD llama Tctl/Tdie. En los primeros Ryzen acabados en X se resta lo que AMD suma a propósito.
 
-**Aún no se ha comprobado con ningún procesador de verdad.** El primero será un Ryzen 7 5800X. El resto queda sin probar. Los Intel no están.
+Probado en un Ryzen 7 5800X con el aislamiento del núcleo encendido: 69 °C antes de añadir carga, 79 °C con ella y 72 °C a los veinte segundos de quitarla. Falta compararlo con otra herramienta. El resto queda sin probar. Los Intel no están.
 
 Se lee dos veces seguidas. Si las dos no se parecen, o la cifra no tiene sentido, sale «—».
 

@@ -163,6 +163,7 @@ pub fn avisar() {
 
 /// Desde el proceso del icono: que esté o no esté.
 pub fn poner(si: bool) {
+    crate::temperatura::a_la_vista(si);
     unsafe {
         let v = V.load(Relaxed);
         if si == !v.is_null() {
