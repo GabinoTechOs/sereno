@@ -15,6 +15,7 @@ function Lanzar($p, $a) {
     $x.ExitCode
 }
 function Oyente { @(Get-CimInstance Win32_Process -Filter "Name='Sereno.exe'" | Where-Object CommandLine -like '*--atajo*') }
+function Icono { @(Get-CimInstance Win32_Process -Filter "Name='Sereno.exe'" | Where-Object CommandLine -like '*--bandeja*') }
 function Desinstalar {
     Comprobar 'desinstala' ((Lanzar "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES') -eq 0)
     for ($i = 0; $i -lt 120 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep -Milliseconds 250 }
@@ -28,11 +29,13 @@ Comprobar 'funciona' ((Get-Item "$env:TEMP\cifras.json").Length -gt 100)
 
 # Actualizar con la combinación encendida.
 Set-ItemProperty $run Sereno "`"$exe`" --atajo"
-Start-Process $exe '--atajo'; Start-Sleep 2
+Set-ItemProperty $run 'Sereno junto al reloj' "`"$exe`" --bandeja"
+Start-Process $exe '--atajo'; Start-Process $exe '--bandeja'; Start-Sleep 2
 $antes = (Oyente).ProcessId
 Comprobar 'actualiza con el programa abierto' ((Lanzar $inst '/VERYSILENT /SUPPRESSMSGBOXES') -eq 0)
 Start-Sleep 2
 Comprobar 'la combinación sigue, con la copia nueva' ((Oyente).Count -eq 1 -and (Oyente).ProcessId -ne $antes)
+Comprobar 'el icono junto al reloj también' ((Icono).Count -eq 1)
 
 # Con una mejora encendida, desinstalar en silencio conserva el apunte.
 if (-not (Test-Path $tema)) { New-Item $tema -Force | Out-Null }
@@ -41,6 +44,7 @@ New-Item "$app\datos" -ItemType Directory -Force | Out-Null
 [IO.File]::WriteAllText("$app\datos\mejoras.json", '{"transparencia":["1"]}')
 Desinstalar
 Comprobar 'cierra y quita la combinación' ((Oyente).Count -eq 0 -and -not (Get-ItemProperty $run).Sereno)
+Comprobar 'cierra y quita el icono' ((Icono).Count -eq 0 -and -not (Get-ItemProperty $run).'Sereno junto al reloj')
 Comprobar 'conserva cómo estaba' ((Test-Path "$app\datos\mejoras.json") -and -not (Test-Path $exe))
 
 # Al volver a instalar se puede deshacer, y ya no queda nada.

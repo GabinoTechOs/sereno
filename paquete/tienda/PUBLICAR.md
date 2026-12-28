@@ -46,7 +46,7 @@ Sereno es un administrador de tareas que se entiende. Te dice qué está frenand
 • Programas agrupados, con procesador, memoria, disco, red y gráfica, y una explicación de cada uno.
 • Avisa antes de cerrar algo que Windows necesita o que puede tener trabajo sin guardar.
 • Pausar un programa, o hacer que solo use lo que les sobre a los demás.
-• Qué ha pasado en la última hora, aunque ya haya terminado.
+• Qué ha pasado en los últimos 30 días. Se guarda solo en tu PC y se puede apagar.
 • Quién usa un archivo o un puerto.
 • Qué programas se abren al encender y qué servicios hay en marcha.
 • Si quieres, Ctrl + Mayús + Esc abre Sereno. Viene apagado.
@@ -67,7 +67,7 @@ Sereno is a task manager you can understand. It tells you what is slowing your P
 • Programs grouped together, with CPU, memory, disk, network and GPU use, and an explanation of each one.
 • Warns you before closing something Windows needs or that may have unsaved work.
 • Pause a program, or let it use only what the others leave free.
-• What happened during the last hour, even if it is already over.
+• What happened over the last 30 days. It is saved only on your PC and can be turned off.
 • Which program is using a file or a port.
 • Which programs open at startup and which services are running.
 • If you want, Ctrl + Shift + Esc opens Sereno. It is off by default.
@@ -84,4 +84,4 @@ Para el cuadro de opciones de envío:
 
 ### Notas para la certificación
 
-> No account or internet connection is needed. The interface follows the Windows display language (10 languages; it can be changed in the last page, Settings). To test closing a program: open Notepad, go to "Programs", select it and press "Close". Critical Windows processes cannot be closed from the app, and a warning is shown for sensitive ones. The Ctrl+Shift+Esc option in Settings is off by default. When the user turns it on, a startup task listens for that single combination with a low-level keyboard hook; no other key is examined further, stored or sent. Windows Task Manager is not modified and stays available from Settings, Start and Ctrl+Alt+Del. Turning the option off, or uninstalling, restores the default behavior.
+> No account or internet connection is needed. The interface follows the Windows display language (10 languages; it can be changed in the last page, Settings). To test closing a program: open Notepad, go to "Programs", select it and press "Close". Critical Windows processes cannot be closed from the app, and a warning is shown for sensitive ones. The Ctrl+Shift+Esc option in Settings is off by default. When the user turns it on, a startup task listens for that single combination with a low-level keyboard hook; no other key is examined further, stored or sent. The icon next to the clock, also off by default, uses a second startup task. Windows Task Manager is not modified and stays available from Settings, Start and Ctrl+Alt+Del. Turning the option off, or uninstalling, restores the default behavior.

@@ -1,10 +1,12 @@
 //! La ventana.
 
+mod detalle;
 mod estilo;
 mod farol;
 mod graficas;
 mod historial;
 mod listas;
+mod medir;
 mod programas;
 mod rendimiento;
 mod resumen;
@@ -52,19 +54,26 @@ const PAGINAS: [(Pagina, &str, &str); 9] = [
     (Pagina::Ajustes, "\u{E713}", "Ajustes"),
 ];
 
+/// Las que hay en esta edición.
+fn paginas() -> impl Iterator<Item = (Pagina, &'static str, &'static str)> {
+    PAGINAS.into_iter().filter(|p| p.0 != Pagina::Mejoras || !crate::tienda::es())
+}
+
 #[cfg(test)]
 pub fn textos() -> impl Iterator<Item = &'static str> {
-    PAGINAS.iter().map(|p| p.2).chain(graficas::TRAMOS.iter().map(|t| t.0))
+    PAGINAS.iter().map(|p| p.2).chain(graficas::TRAMOS.iter().map(|t| t.0)).chain(acciones::PRIORIDADES.iter().map(|p| p.1))
 }
 
 /// Algo que se hace fuera del hilo de la ventana.
 #[derive(Clone, Debug)]
 pub enum Orden {
-    Cerrar { nombre: String, ventanas: Vec<isize>, procesos: Vec<Quien> },
+    Cerrar { nombre: String, ventanas: Vec<isize>, procesos: Vec<Quien>, sueltos: Vec<Quien> },
     Finalizar { nombre: String, procesos: Vec<Quien> },
     Reiniciar { nombre: String, receta: Receta, ventanas: Vec<isize>, procesos: Vec<Quien> },
     Congelar { nombre: String, procesos: Vec<Quien>, si: bool },
     Calmar { nombre: String, procesos: Vec<Quien>, si: bool },
+    Priorizar { nombre: String, quien: Quien, cual: u32 },
+    Repartir { nombre: String, quien: Quien, nucleos: u64 },
     Servicio { nombre: String, id: String, que: &'static str },
     Inicio { nombre: String, sitio: inicio::Sitio, id: String, si: bool },
     Ubicacion(String),
@@ -74,6 +83,7 @@ pub enum Orden {
     DeshacerMejoras,
     Quitar(Traido),
     Volver(Traido),
+    BorrarHistorial,
 }
 
 impl Orden {
@@ -83,8 +93,9 @@ impl Orden {
             if r.iter().any(|r| r.is_ok()) { Ok(()) } else { r.into_iter().next().unwrap_or(Err(Fallo::YaNoEsta)) }
         };
         match self {
-            Orden::Cerrar { nombre, ventanas, .. } => {
+            Orden::Cerrar { nombre, ventanas, sueltos, .. } => {
                 if acciones::cerrar(ventanas, Duration::from_secs(6)) {
+                    acciones::finalizar_todos(sueltos)?;
                     Ok(trf("{} se ha cerrado.", &[&nombre]))
                 } else {
                     Err(Fallo::Otro(trf("{} sigue abierto. Mira si te pregunta si guardar.", &[&nombre])))
@@ -94,6 +105,8 @@ impl Orden {
             Orden::Reiniciar { nombre, receta, ventanas, procesos } => acciones::reiniciar(receta, ventanas, procesos, Duration::from_secs(20)).map(|_| trf("{} se está abriendo de nuevo.", &[&nombre])),
             Orden::Congelar { nombre, procesos, si } => todos(procesos, &|q| acciones::congelar(q, *si)).map(|_| if *si { trf("{} está en pausa. No gasta procesador hasta que lo reanudes.", &[&nombre]) } else { trf("{} sigue por donde iba.", &[&nombre]) }),
             Orden::Calmar { nombre, procesos, si } => todos(procesos, &|q| acciones::calmar(q, *si)).map(|_| if *si { trf("{} solo usará lo que les sobre a los demás.", &[&nombre]) } else { trf("{} vuelve a ir a su ritmo.", &[&nombre]) }),
+            Orden::Priorizar { nombre, quien, cual } => acciones::priorizar(*quien, *cual).map(|_| trf("{}: hecho.", &[&nombre])),
+            Orden::Repartir { nombre, quien, nucleos } => acciones::repartir(*quien, *nucleos).map(|_| trf("{}: hecho.", &[&nombre])),
             Orden::Servicio { nombre, id, que } => match *que {
                 "iniciar" => servicios::iniciar(id),
                 "parar" => servicios::parar(id),
@@ -106,6 +119,7 @@ impl Orden {
             Orden::DeshacerMejoras => crate::mejoras::deshacer().map(|_| tr("Todo como estaba antes de que yo lo tocara.").into()),
             Orden::Quitar(t) => crate::traidos::quitar(t).map(|_| trf("{} ya no está.", &[&t.nombre])),
             Orden::Volver(t) => crate::traidos::volver(t).map(|_| String::new()),
+            Orden::BorrarHistorial => crate::historial::borrar().map(|_| tr("Historial borrado.").into()).map_err(|e| Fallo::Otro(e.to_string())),
             Orden::Ubicacion(r) => acciones::ubicacion(r).map(|_| String::new()),
         }
     }
@@ -128,6 +142,8 @@ impl Orden {
     fn con_permiso(&self) -> Option<Vec<String>> {
         match self {
             Orden::Cerrar { procesos, .. } | Orden::Finalizar { procesos, .. } => Some(std::iter::once("finalizar".into()).chain(procesos.iter().map(|q| format!("{}:{}", q.0, q.1))).collect()),
+            Orden::Priorizar { quien: q, cual, .. } => Some(vec!["priorizar".into(), cual.to_string(), format!("{}:{}", q.0, q.1)]),
+            Orden::Repartir { quien: q, nucleos, .. } => Some(vec!["repartir".into(), nucleos.to_string(), format!("{}:{}", q.0, q.1)]),
             Orden::Servicio { id, que, .. } => Some(vec!["servicio".into(), que.to_string(), id.clone()]),
             Orden::Inicio { sitio, id, si, .. } => Some(vec!["inicio".into(), sitio.clave().into(), if *si { "si" } else { "no" }.into(), id.clone()]),
             _ => None,
@@ -143,13 +159,16 @@ pub enum Respuesta {
     Archivo(String, Result<(Vec<Quien>, bool), Fallo>),
     Puertos(Vec<crate::herramientas::Puerto>),
     Traidos(Vec<Traido>),
+    Detalle(Quien, crate::sistema::detalle::Detalle),
+    Firma(String, Option<crate::sistema::detalle::Firma>),
+    Historial(u64, Arc<Vec<Arc<Punto>>>),
 }
 
 enum Dialogo {
     /// Título, explicación, texto del botón, orden y si se pierde algo.
     Seguro { titulo: String, texto: String, boton: String, orden: Orden },
     /// Una app con ventana: cerrar bien o a la fuerza.
-    Cierre { nombre: String, aviso: Option<&'static str>, ventanas: Vec<isize>, procesos: Vec<Quien> },
+    Cierre { nombre: String, aviso: Option<&'static str>, ventanas: Vec<isize>, procesos: Vec<Quien>, sueltos: Vec<Quien> },
     Permiso(Orden),
     Vital { nombre: String, texto: &'static str },
 }
@@ -169,22 +188,26 @@ pub struct App {
     hallazgos: Vec<Hallazgo>,
     contexto: (Contexto, Option<Instant>),
     ocupado: usize,
+    d: Option<detalle::Estado>,
     p: programas::Estado,
     r: rendimiento::Estado,
     h: historial::Estado,
     u: util::Estado,
     l: listas::Estado,
     delante: u8,
+    medida: Option<medir::Medida>,
+    /// Al medir se cambian ajustes que no son del usuario: no se guardan.
+    midiendo: bool,
 }
 
 impl App {
-    pub fn nueva(cc: &eframe::CreationContext, aj: Ajustes, delante: bool, pagina: Option<Pagina>) -> App {
+    pub fn nueva(cc: &eframe::CreationContext, aj: Ajustes, delante: bool, pagina: Option<Pagina>, medir: Option<String>) -> App {
         vestir(&cc.egui_ctx);
         poner_tema(&cc.egui_ctx, aj.tema);
         let ctx = cc.egui_ctx.clone();
-        let m = Muestreo::arrancar(aj.ritmo, move || ctx.request_repaint());
+        let m = Muestreo::arrancar(aj.ritmo, aj.historial && medir.is_none(), move || ctx.request_repaint());
         let (tx, rx) = channel();
-        let mut a = App { m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 } };
+        let mut a = App { m, aj, foto: Default::default(), vista: Instant::now(), pagina: pagina.filter(|p| *p != Pagina::Mejoras || !crate::tienda::es()).unwrap_or(Pagina::Resumen), iconos: HashMap::new(), tx, rx, dialogo: None, avisos: vec![], hallazgos: vec![], contexto: Default::default(), ocupado: 0, d: None, p: Default::default(), r: Default::default(), h: Default::default(), u: Default::default(), l: Default::default(), delante: if delante { 3 } else { 0 }, midiendo: medir.is_some(), medida: medir.map(medir::Medida::nueva) };
         a.pedir_listas(&cc.egui_ctx);
         a
     }
@@ -224,6 +247,10 @@ impl App {
             match r {
                 Respuesta::Hecho(t) => {
                     self.l.repasar();
+                    self.h.olvidar();
+                    if let Some(d) = &mut self.d {
+                        d.repasar();
+                    }
                     self.avisar(t, false, None);
                     self.m.ahora();
                     self.pedir_listas(ctx);
@@ -243,9 +270,29 @@ impl App {
                 Respuesta::Servicios(v) => self.l.servicios = v,
                 Respuesta::Archivo(r, x) => self.u.archivo = Some((r, x)),
                 Respuesta::Puertos(v) => self.u.puertos = Some(v),
+                Respuesta::Detalle(q, d) => {
+                    if let Some(x) = &mut self.d {
+                        x.llega(q, d);
+                    }
+                }
+                Respuesta::Firma(r, f) => _ = self.p.firmas.insert(r, f),
+                Respuesta::Historial(s, v) => {
+                    if let Some(l) = self.h.largo.as_mut().filter(|l| l.0 == s) {
+                        l.2 = v;
+                    }
+                }
                 Respuesta::Traidos(v) => self.l.traidos = Some(v),
             }
         }
+    }
+
+    /// Las gráficas se deslizan si alguien las está mirando. Devuelve cuánto tarda en entrar una lectura.
+    fn suave(&self, ctx: &Context) -> Option<Duration> {
+        let r = self.aj.ritmo;
+        (self.aj.suave && (1..=2000).contains(&r) && ctx.input(|i| i.focused)).then(|| {
+            ctx.request_repaint_after(Duration::from_millis(33));
+            Duration::from_millis(r as u64)
+        })
     }
 
     fn ultimos(&self, s: u64) -> Vec<Arc<Punto>> {
@@ -278,6 +325,11 @@ impl App {
 
     /// El único camino para cerrar algo desde la ventana: siempre pasa por una pregunta.
     fn preguntar_cierre(&mut self, nombre: String, ventanas: Vec<isize>, procesos: Vec<Quien>) {
+        self.preguntar_cierre_de(nombre, ventanas, procesos, vec![]);
+    }
+
+    /// `sueltos` son los que no tienen ventana: se cortan después de que las demás se hayan cerrado bien.
+    fn preguntar_cierre_de(&mut self, nombre: String, ventanas: Vec<isize>, procesos: Vec<Quien>, sueltos: Vec<Quien>) {
         self.dialogo = Some(match self.riesgo(&procesos) {
             Riesgo::Vital(texto) => Dialogo::Vital { nombre, texto },
             r => {
@@ -286,7 +338,7 @@ impl App {
                     let cuantos = if procesos.len() > 1 { trf(" Son {} procesos.", &[&procesos.len()]) } else { String::new() };
                     Dialogo::Seguro { titulo: trf("¿Cerrar {}?", &[&nombre]), texto: format!("{}{cuantos}", aviso.unwrap_or(tr("Trabaja en segundo plano. Si estaba haciendo algo, se quedará a medias."))), boton: tr("Cerrar").into(), orden: Orden::Finalizar { nombre, procesos } }
                 } else {
-                    Dialogo::Cierre { nombre, aviso, ventanas, procesos }
+                    Dialogo::Cierre { nombre, aviso, ventanas, procesos, sueltos }
                 }
             }
         });
@@ -330,6 +382,32 @@ impl App {
         self.p.ordenar(&self.foto, self.aj.orden);
     }
 
+    fn abrir_pagina(&mut self, ctx: &Context, p: Pagina) {
+        self.pagina = p;
+        self.d = None;
+        // También se cambia desde el menú del icono.
+        self.aj.cifra = Ajustes::leer().cifra;
+        self.l.repasar();
+        if matches!(p, Pagina::Inicio | Pagina::Servicios) {
+            self.pedir_listas(ctx);
+        }
+    }
+
+    /// Ctrl + 1 a 9 va a cada página, y Ctrl + Tab a la siguiente.
+    fn atajos(&mut self, ctx: &Context) {
+        const CIFRAS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+        let hay: Vec<Pagina> = paginas().map(|p| p.0).collect();
+        let aqui = hay.iter().position(|p| *p == self.pagina).unwrap_or(0);
+        let a = ctx.input_mut(|i| {
+            let atras = i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
+            let delante = i.consume_key(Modifiers::CTRL, Key::Tab);
+            CIFRAS.iter().position(|k| i.consume_key(Modifiers::CTRL, *k)).or(atras.then_some((aqui + hay.len() - 1) % hay.len())).or(delante.then_some((aqui + 1) % hay.len()))
+        });
+        if let Some(p) = a.and_then(|n| hay.get(n)) {
+            self.abrir_pagina(ctx, *p);
+        }
+    }
+
     fn lateral(&mut self, ui: &mut Ui) {
         let animo = self.animo();
         let (r, s) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::click());
@@ -342,7 +420,7 @@ impl App {
         }
         ui.add_space(6.0);
         ui.spacing_mut().item_spacing.y = 2.0;
-        for (p, i, nombre) in PAGINAS.into_iter().filter(|p| p.0 != Pagina::Mejoras || !crate::tienda::es()) {
+        for (p, i, nombre) in paginas() {
             let nombre = tr(nombre);
             if p == Pagina::Ajustes {
                 ui.add_space((ui.available_height() - 38.0).max(0.0));
@@ -357,11 +435,7 @@ impl App {
             ui.painter().text(pos2(r.left() + 20.0, r.center().y), Align2::CENTER_CENTER, i, simbolo(16.0), if aqui { luz } else { METAL_TENUE });
             ui.painter().text(pos2(r.left() + 40.0, r.center().y - 1.0), Align2::LEFT_CENTER, nombre, if aqui { negrita(14.0) } else { FontId::proportional(14.0) }, METAL);
             if s.clicked() {
-                self.pagina = p;
-                self.l.repasar();
-                if matches!(p, Pagina::Inicio | Pagina::Servicios) {
-                    self.pedir_listas(ui.ctx());
-                }
+                self.abrir_pagina(ui.ctx(), p);
             }
         }
     }
@@ -397,10 +471,10 @@ impl App {
                     }
                     sigue &= !ui.button(tr("Cancelar")).clicked();
                 }
-                Dialogo::Cierre { nombre, ventanas, procesos, .. } => {
+                Dialogo::Cierre { nombre, ventanas, procesos, sueltos, .. } => {
                     let (nombre, procesos) = (nombre.clone(), procesos.clone());
                     if principal(ui, tr("Cerrar"), false).clicked() {
-                        orden = Some((Orden::Cerrar { nombre: nombre.clone(), ventanas: ventanas.clone(), procesos: procesos.clone() }, false));
+                        orden = Some((Orden::Cerrar { nombre: nombre.clone(), ventanas: ventanas.clone(), procesos: procesos.clone(), sueltos: sueltos.clone() }, false));
                     }
                     if ui.add(Button::new(RichText::new(tr("Forzar")).color(k.mal))).clicked() {
                         orden = Some((Orden::Finalizar { nombre, procesos }, false));
@@ -478,11 +552,12 @@ impl App {
         if let Err(e) = self.aj.guardar() {
             self.avisar(e, true, None);
         }
+        crate::bandeja::repasar();
     }
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, marco: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if self.delante > 0 {
             self.delante -= 1;
@@ -495,6 +570,7 @@ impl eframe::App for App {
         }
         self.atender(&ctx);
         self.mirar();
+        self.medir(&ctx, marco);
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F5)) {
             self.m.ahora();
         }
@@ -502,6 +578,7 @@ impl eframe::App for App {
             self.pagina = Pagina::Programas;
             self.p.buscar_ya = true;
         }
+        self.atajos(&ctx);
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
             self.pagina = Pagina::Herramientas;
             self.mirar_archivo(&ctx, f.path().to_path_buf());
@@ -525,12 +602,16 @@ impl eframe::App for App {
                 Pagina::Ajustes => self.ajustes(ui),
             }
         });
+        self.ventana_detalle(&ctx);
         self.dialogos(&ctx);
         self.avisos(&ctx);
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        let _ = self.aj.guardar();
+        if !self.midiendo {
+            self.aj.cifra = Ajustes::leer().cifra;
+            let _ = self.aj.guardar();
+        }
     }
 }
 
@@ -544,7 +625,7 @@ fn titulo(ui: &mut Ui, t: &str, frase: &str) {
     ui.add_space(6.0);
 }
 
-pub fn abrir(delante: bool, sin_foco: bool, pagina: Option<Pagina>) {
+pub fn abrir(delante: bool, sin_foco: bool, pagina: Option<Pagina>, medir: Option<String>) {
     let aj = Ajustes::leer();
     let opciones = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -558,7 +639,7 @@ pub fn abrir(delante: bool, sin_foco: bool, pagina: Option<Pagina>) {
         centered: true,
         ..Default::default()
     };
-    let _ = eframe::run_native(crate::NOMBRE, opciones, Box::new(move |cc| Ok(Box::new(App::nueva(cc, aj, delante, pagina)))));
+    let _ = eframe::run_native(crate::NOMBRE, opciones, Box::new(move |cc| Ok(Box::new(App::nueva(cc, aj, delante, pagina, medir)))));
 }
 
 type Conjunto = HashSet<String>;

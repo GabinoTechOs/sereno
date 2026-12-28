@@ -69,8 +69,7 @@ impl App {
                     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 48.0), Sense::hover());
                     self.icono(ui, &e.ficha, Rect::from_center_size(pos2(r.left() + 14.0, r.center().y), vec2(24.0, 24.0)));
                     escribir(ui, pos2(r.left() + 40.0, r.top() + 15.0), Align2::LEFT_CENTER, &nombre, negrita(14.0), k.tinta, r.width() - 200.0);
-                    let falta = !e.ficha.starts_with("app:") && e.ficha.contains(":\\") && !std::path::Path::new(&e.ficha).exists();
-                    let abajo = if falta { tr("El programa ya no está: puedes apagarlo sin miedo.").into() } else { format!("{}{}", e.orden, if e.sitio.pide_permiso() { tr(" · para todos los usuarios") } else { "" }) };
+                    let abajo = if e.falta { tr("El programa ya no está: puedes apagarlo sin miedo.").into() } else { format!("{}{}", e.orden, if e.sitio.pide_permiso() { tr(" · para todos los usuarios") } else { "" }) };
                     escribir(ui, pos2(r.left() + 40.0, r.top() + 34.0), Align2::LEFT_CENTER, &abajo, FontId::proportional(12.5), k.tenue, r.width() - 130.0);
                     let z = Rect::from_center_size(pos2(r.right() - 24.0, r.center().y), vec2(40.0, 22.0));
                     let s = interruptor(&mut ui.new_child(UiBuilder::new().max_rect(z).id_salt((e.sitio.clave(), &e.id))), e.activa, !e.fija && !tienda, &nombre);
@@ -328,6 +327,26 @@ impl App {
             });
             hoja(ui, |ui| {
                 ui.set_width(ui.available_width());
+                ui.label(fuerte(tr("Icono junto al reloj"), 16.0));
+                let puesto = !crate::bandeja::ventana().is_null();
+                ui.horizontal(|ui| {
+                    if interruptor(ui, puesto, true, tr("Icono junto al reloj")).clicked() {
+                        match if puesto { crate::bandeja::quitar() } else { crate::bandeja::poner() } {
+                            Ok(()) => self.avisar(if puesto { tr("Icono quitado.") } else { tr("Listo. Si no lo ves, está en la flecha que hay junto al reloj: arrástralo fuera.") }, false, None),
+                            Err(e) => self.avisar(e, true, None),
+                        }
+                    }
+                    ui.label(tr("Enseña siempre una cifra. Púlsalo para abrir este programa."));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for (i, m) in crate::muestreo::MEDIDAS.iter().enumerate() {
+                        ui.selectable_value(&mut a.cifra, i, tr(m));
+                    }
+                });
+                ui.add(Label::new(RichText::new(tr("Al encenderlo se abre con Windows y sigue apuntando el historial aunque cierres esta ventana. Si no lo enciendes, al cerrar no queda nada en marcha.")).color(k.tenue)).wrap());
+            });
+            hoja(ui, |ui| {
+                ui.set_width(ui.available_width());
                 ui.label(fuerte(tr("Aspecto"), 16.0));
                 ui.horizontal(|ui| {
                     for (t, n) in [(Tema::Sistema, tr("Como Windows")), (Tema::Claro, tr("Claro")), (Tema::Oscuro, tr("Oscuro"))] {
@@ -347,6 +366,7 @@ impl App {
                 });
                 ui.add_space(6.0);
                 ui.checkbox(&mut a.encima, tr("Dejar esta ventana siempre encima"));
+                ui.checkbox(&mut a.suave, tr("Gráficas que se deslizan")).on_hover_text(tr("Se ven mejor y gastan un poco más, solo mientras miras Rendimiento."));
             });
             hoja(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -361,7 +381,7 @@ impl App {
                     ui.label(RichText::new(trf("Este programa usa ahora {} de procesador y {} de memoria. Cada mirada cuesta {} ms.", &[&(crate::formato::tanto(p.uso.cpu)), &(crate::formato::gigas(p.uso.memoria as f64)), &format_args!("{:.0}", self.foto.coste.as_secs_f64() * 1000.0)])).color(k.tenue));
                 }
             });
-            ui.label(RichText::new(trf("{} {} · Software libre (MIT) · No se conecta a internet ni guarda lo que haces.", &[&(crate::NOMBRE), &(env!("CARGO_PKG_VERSION"))])).small().color(k.tenue));
+            ui.label(RichText::new(trf("{} {} · Software libre (MIT) · No se conecta a internet.", &[&(crate::NOMBRE), &(env!("CARGO_PKG_VERSION"))])).small().color(k.tenue));
         });
         self.cambiar_ajustes(ui.ctx(), a);
     }

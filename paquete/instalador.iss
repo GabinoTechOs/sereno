@@ -70,19 +70,20 @@ Name: "{autoprograms}\Sereno"; Filename: "{app}\Sereno.exe"
 Name: "{autodesktop}\Sereno"; Filename: "{app}\Sereno.exe"; Tasks: escritorio
 
 [Run]
-; Si ya abría con Ctrl + Mayús + Esc, al actualizar sigue igual.
-Filename: "{app}\Sereno.exe"; Parameters: "--atajo"; Flags: nowait; Check: TeniaAtajo
+; Si ya abría con Ctrl + Mayús + Esc o tenía el icono junto al reloj, al actualizar sigue igual.
+Filename: "{app}\Sereno.exe"; Parameters: "--atajo"; Flags: nowait; Check: Tenia('Sereno')
+Filename: "{app}\Sereno.exe"; Parameters: "--bandeja"; Flags: nowait; Check: Tenia('Sereno junto al reloj')
 Filename: "{app}\Sereno.exe"; Description: "{cm:LaunchProgram,Sereno}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
   Arranque = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
-function TeniaAtajo: Boolean;
+function Tenia(Nombre: String): Boolean;
 var
   Linea: String;
 begin
-  Result := RegQueryStringValue(HKCU, Arranque, 'Sereno', Linea) and (Pos(Lowercase(ExpandConstant('{app}\Sereno.exe')), Lowercase(Linea)) > 0);
+  Result := RegQueryStringValue(HKCU, Arranque, Nombre, Linea) and (Pos(Lowercase(ExpandConstant('{app}\Sereno.exe')), Lowercase(Linea)) > 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

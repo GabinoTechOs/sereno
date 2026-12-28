@@ -410,6 +410,9 @@ pub struct Contadores {
     bloque: Vec<u64>,
 }
 
+// Los números que guarda son de Windows y valen en cualquier hilo.
+unsafe impl Send for Contadores {}
+
 #[derive(Default)]
 pub struct Lectura {
     /// Tanto por ciento de la velocidad base.

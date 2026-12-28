@@ -22,9 +22,11 @@ No está firmado, así que Windows puede avisar de que el editor es desconocido.
 ## Qué hace
 
 - **Resumen.** Un farol te dice si todo va bien. Si algo va mal, dice qué es y qué hacer.
-- **Programas.** Agrupados por aplicación, con procesador, memoria, disco, red y gráfica. La lista no salta mientras mueves el ratón. Cada proceso conocido trae su explicación.
-- **Cerrar con cuidado.** Primero pide cerrar, y el programa puede preguntarte si guardas. Forzar va aparte y avisa. Lo que apagaría Windows no se puede cerrar. También reinicia, pausa y pone en modo tranquilo.
-- **Qué ha pasado.** La última hora: si el PC se atascó, ves quién era.
+- **Programas.** Agrupados por aplicación o en árbol, con procesador, memoria, disco, red y gráfica. La lista no salta mientras mueves el ratón. Cada proceso conocido trae su explicación.
+- **Cerrar con cuidado.** Primero pide cerrar, y el programa puede preguntarte si guardas. Forzar va aparte y avisa. Lo que apagaría Windows no se puede cerrar. También reinicia, pausa y pone en modo tranquilo, a uno o a varios a la vez.
+- **Qué ha pasado.** Hasta 30 días atrás: si el PC se atascó, ves quién era. Se guarda solo en tu PC, y se puede apagar y borrar.
+- **Más detalles.** Prioridad, núcleos, archivos abiertos, piezas, hilos y quién firma cada programa.
+- **Icono junto al reloj.** Con la cifra que elijas. Viene apagado.
 - **Quién usa…** Qué programa tiene abierto un archivo o un puerto de red.
 - **Al encender** y **Servicios.** Se apagan y se vuelven a encender; no se borra nada.
 - **Mejoras.** 28 cambios de Windows que se notan, apagados hasta que los enciendas. Apunta cómo lo tenías y lo devuelve igual. También apaga diez servicios que casi nadie usa y quita programas que trae Windows; esos se recuperan instalándolos otra vez desde la Tienda, sin lo que tuvieran guardado.
@@ -41,7 +43,11 @@ Abre `Sereno.exe`. Sale en el idioma de Windows; se cambia en **Ajustes**: espa�
 |---|---|
 | Ctrl + F | Buscar |
 | F5 | Mirar ahora |
-| Supr | Cerrar el elegido |
+| Supr | Cerrar los elegidos |
+| Intro | Más detalles |
+| Ctrl + clic, Mayús + clic | Elegir varios |
+| Ctrl (pulsado) | Que las filas no cambien de sitio |
+| Ctrl + 1 a 9, Ctrl + Tab | Cambiar de página |
 
 En **Ajustes** puedes hacer que Ctrl + Mayús + Esc abra este programa. Viene apagado: [qué cambia y cómo se quita](docs/sustituir.md).
 
@@ -61,7 +67,7 @@ Las cifras comparadas con las de Windows están en [docs/estudio.md](docs/estudi
 
 ## Privacidad
 
-No se conecta a internet ni guarda lo que haces. Más en [PRIVACIDAD.md](PRIVACIDAD.md).
+No se conecta a internet. El historial se queda en tu PC. Más en [PRIVACIDAD.md](PRIVACIDAD.md).
 
 ## Quitarlo
 

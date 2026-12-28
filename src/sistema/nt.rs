@@ -107,8 +107,52 @@ struct Hilo {
 
 const _: () = assert!(size_of::<Entrada>() == 256 && size_of::<Hilo>() == 80);
 
-/// `u64` para que el bloque quede alineado.
+/// Un hilo de un programa, con su tiempo de procesador desde que nació.
+#[derive(Clone, Debug)]
+pub struct DeHilo {
+    pub tid: u32,
+    /// En centésimas de microsegundo.
+    pub cpu: u64,
+    pub prioridad: i32,
+    /// Trabajando o a punto; si no, espera algo.
+    pub activo: bool,
+    pub parado: bool,
+}
+
+pub fn hilos(pid: u32) -> Vec<DeHilo> {
+    let (mut b, mut v) = (vec![], vec![]);
+    recorrer(&mut b, |e, h| {
+        if e.pid as u32 == pid {
+            v = h.iter().map(|h| DeHilo { tid: h.cliente[1] as u32, cpu: (h.tiempos[0] + h.tiempos[1]) as u64, prioridad: h.prioridades[0], activo: h.estado != 5, parado: h.estado == 5 && h.motivo == 5 }).collect();
+        }
+    });
+    v
+}
+
 pub fn procesos(bloque: &mut Vec<u64>) -> Vec<Crudo> {
+    let mut v = Vec::with_capacity(400);
+    recorrer(bloque, |e, hilos| {
+        let nombre = if e.nombre.datos.is_null() { String::new() } else { String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(e.nombre.datos, e.nombre.largo as usize / 2) }) };
+        v.push(Crudo {
+            pid: e.pid as u32,
+            padre: e.padre as u32,
+            nombre,
+            creado: e.creado,
+            cpu: (e.usuario + e.nucleo) as u64,
+            memoria: e.privada as u64,
+            reservada: e.privadas as u64,
+            hilos: e.hilos,
+            identificadores: e.identificadores,
+            leido: e.leido as u64,
+            escrito: e.escrito as u64,
+            suspendido: !hilos.is_empty() && hilos.iter().all(|h| h.estado == 5 && h.motivo == 5),
+        });
+    });
+    v
+}
+
+/// `u64` para que el bloque quede alineado.
+fn recorrer(bloque: &mut Vec<u64>, mut cada: impl FnMut(&Entrada, &[Hilo])) {
     if bloque.is_empty() {
         bloque.resize(64 * 1024, 0);
     }
@@ -120,32 +164,16 @@ pub fn procesos(bloque: &mut Vec<u64>) -> Vec<Crudo> {
                 break;
             }
             if r != 0xC0000004u32 as i32 || bloque.len() > 32 << 20 {
-                return vec![];
+                return;
             }
             bloque.resize((hace_falta as usize / 8 + 8192).max(bloque.len() * 5 / 4), 0);
         }
-        let mut v = Vec::with_capacity(400);
         let mut p = bloque.as_ptr().cast::<u8>();
         loop {
             let e = &*p.cast::<Entrada>();
-            let hilos = std::slice::from_raw_parts(p.add(256).cast::<Hilo>(), e.hilos as usize);
-            let nombre = if e.nombre.datos.is_null() { String::new() } else { String::from_utf16_lossy(std::slice::from_raw_parts(e.nombre.datos, e.nombre.largo as usize / 2)) };
-            v.push(Crudo {
-                pid: e.pid as u32,
-                padre: e.padre as u32,
-                nombre,
-                creado: e.creado,
-                cpu: (e.usuario + e.nucleo) as u64,
-                memoria: e.privada as u64,
-                reservada: e.privadas as u64,
-                hilos: e.hilos,
-                identificadores: e.identificadores,
-                leido: e.leido as u64,
-                escrito: e.escrito as u64,
-                suspendido: !hilos.is_empty() && hilos.iter().all(|h| h.estado == 5 && h.motivo == 5),
-            });
+            cada(e, std::slice::from_raw_parts(p.add(256).cast::<Hilo>(), e.hilos as usize));
             if e.siguiente == 0 {
-                return v;
+                return;
             }
             p = p.add(e.siguiente as usize);
         }

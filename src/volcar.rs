@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub fn volcar(archivo: &str, segundos: u64) {
     let Ok(mut f) = std::fs::File::create(archivo) else { return };
-    let m = crate::muestreo::Muestreo::arrancar(1000, || {});
+    let m = crate::muestreo::Muestreo::arrancar(1000, false, || {});
     let (t, mut antes) = (Instant::now(), 0);
     while t.elapsed() < Duration::from_secs(segundos) {
         std::thread::sleep(Duration::from_millis(50));

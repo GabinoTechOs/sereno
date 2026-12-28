@@ -37,6 +37,8 @@ pub struct Entrada {
     pub activa: bool,
     /// La empresa o el administrador del equipo lo ha fijado.
     pub fija: bool,
+    /// El programa ya no existe. Se mira aquí y no al dibujar: preguntar al disco puede tardar.
+    pub falta: bool,
 }
 
 impl Sitio {
@@ -134,7 +136,7 @@ pub fn lista() -> Vec<Entrada> {
         for id in valores(raiz, ruta) {
             let orden = registro_texto(raiz, ruta, &id).unwrap_or_default();
             if !orden.is_empty() {
-                v.push(Entrada { sitio, ficha: programa(&orden), orden, activa: activa(registro(mr, &mk, &id)), id, fija: false });
+                v.push(Entrada { sitio, ficha: programa(&orden), orden, activa: activa(registro(mr, &mk, &id)), id, fija: false, falta: false });
             }
         }
     }
@@ -144,7 +146,7 @@ pub fn lista() -> Vec<Entrada> {
             let id = f.file_name().to_string_lossy().into_owned();
             if !id.eq_ignore_ascii_case("desktop.ini") {
                 let ruta = f.path().display().to_string();
-                v.push(Entrada { sitio, activa: activa(registro(mr, &mk, &id)), id, ficha: ruta.clone(), orden: ruta, fija: false });
+                v.push(Entrada { sitio, activa: activa(registro(mr, &mk, &id)), id, ficha: ruta.clone(), orden: ruta, fija: false, falta: false });
             }
         }
     }
@@ -158,8 +160,11 @@ pub fn lista() -> Vec<Entrada> {
             }
             // Al desinstalar, Windows deja aquí restos.
             let Some(app) = app.get_or_insert_with(|| crate::ficha::de_la_familia(&familia)) else { break };
-            v.push(Entrada { sitio: Sitio::Tienda, id: format!("{familia}\\{tarea}"), orden: tr("Aplicación de Microsoft Store").into(), ficha: format!("app:{app}"), activa: matches!(e, 2 | 4), fija: matches!(e, 3 | 4) });
+            v.push(Entrada { sitio: Sitio::Tienda, id: format!("{familia}\\{tarea}"), orden: tr("Aplicación de Microsoft Store").into(), ficha: format!("app:{app}"), activa: matches!(e, 2 | 4), fija: matches!(e, 3 | 4), falta: false });
         }
+    }
+    for e in &mut v {
+        e.falta = !e.ficha.starts_with("app:") && e.ficha.contains(":\\") && !std::path::Path::new(&e.ficha).exists();
     }
     v
 }

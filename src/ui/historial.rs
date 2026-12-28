@@ -1,27 +1,38 @@
-//! Qué ha pasado: la última hora, y quién gastaba en cada momento.
+//! Qué ha pasado: la última hora con detalle, los últimos 30 días por minutos, y quién gastaba en cada momento.
 
 use crate::idiomas::{tr, trf};
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::*;
 
 use super::estilo::*;
-use super::graficas::{Serie, TRAMOS, grande, hora_local, tope};
+use super::graficas::{Serie, TRAMOS, dia_y_hora, grande, hora_local, tope};
 use super::resumen::{cifra, cifra_de_programa};
-use super::{App, titulo};
-use crate::formato::duracion;
-use crate::muestreo::MEDIDAS;
+use super::{App, Dialogo, Orden, Respuesta, titulo};
+use crate::formato::gigas;
+use crate::muestreo::{MEDIDAS, Punto};
 
 pub struct Estado {
     medida: usize,
     tramo: usize,
     fijada: Option<SystemTime>,
     ultima: Option<SystemTime>,
+    /// Lo leído del disco: de cuántos segundos es, cuándo se pidió, y las lecturas cuando llegan.
+    pub largo: Option<(u64, Instant, Arc<Vec<Arc<Punto>>>)>,
+    ocupa: Option<(Instant, u64)>,
+}
+
+impl Estado {
+    pub fn olvidar(&mut self) {
+        (self.largo, self.ocupa, self.fijada, self.ultima) = (None, None, None, None);
+    }
 }
 
 impl Default for Estado {
     fn default() -> Self {
-        Estado { medida: 0, tramo: 2, fijada: None, ultima: None }
+        Estado { medida: 0, tramo: 2, fijada: None, ultima: None, largo: None, ocupa: None }
     }
 }
 
@@ -46,9 +57,10 @@ impl App {
         });
         let i = self.h.medida;
         let tramo = TRAMOS[self.h.tramo].1;
-        let h = self.ultimos(tramo as u64 + 5);
+        let largo = tramo > 3600.0;
+        let h = if largo { self.guardadas(ui.ctx(), tramo as u64) } else { Arc::new(self.ultimos(tramo as u64 + 5)) };
         let techo = if i == 3 { tope(h.iter().map(|p| p.v[3]).fold(0.0, f32::max), 125_000.0) } else { 100.0 };
-        let (r, t) = hoja(ui, |ui| grande(ui, 230.0, &[Serie { nombre: tr(MEDIDAS[i]), color: k.medidas[i], puntos: h.iter().map(|p| (p.hora, p.v[i])).collect() }], tramo, techo, &|x| cifra(i, x)));
+        let (r, t) = hoja(ui, |ui| grande(ui, 230.0, &[Serie { nombre: tr(MEDIDAS[i]), color: k.medidas[i], puntos: h.iter().map(|p| (p.hora, p.v[i])).collect() }], tramo, techo, None, &|x| cifra(i, x)));
         if r.clicked() {
             self.h.fijada = if self.h.fijada.is_some() { None } else { t };
         }
@@ -60,7 +72,7 @@ impl App {
         let cuando = self.h.fijada.or(t).or(self.h.ultima);
         let mirar = cuando.unwrap_or(h.last().map_or(SystemTime::now(), |p| p.hora));
         let lejos = |a: SystemTime| a.duration_since(mirar).unwrap_or_else(|e| e.duration());
-        let cerca: Vec<_> = h.iter().filter(|p| lejos(p.hora) <= Duration::from_secs(3)).collect();
+        let cerca: Vec<_> = h.iter().filter(|p| lejos(p.hora) <= Duration::from_secs(if largo { 30 } else { 3 })).collect();
         let mut v: Vec<(&str, &str, f32)> = vec![];
         for p in &cerca {
             for (n, f, u) in &p.destacan {
@@ -75,12 +87,11 @@ impl App {
         hoja(ui, |ui| {
             ui.set_min_height(ui.available_height());
             ui.horizontal(|ui| {
-                ui.label(fuerte(trf("A las {}", &[&hora_local(mirar)]), 16.0));
+                ui.label(fuerte(if largo { dia_y_hora(mirar) } else { trf("A las {}", &[&hora_local(mirar)]) }, 16.0));
                 if self.h.fijada.is_some() && ui.button(tr("Soltar")).clicked() {
                     self.h.fijada = None;
                 }
-                let guardado = self.m.historia.lock().unwrap().front().map_or(0, |p| p.hora.elapsed().unwrap_or_default().as_secs());
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(RichText::new(trf("Guardado: {}. Se borra al cerrar.", &[&duracion(guardado)])).small().color(k.tenue)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.guardar_historial(ui));
             });
             ui.add_space(4.0);
             if v.is_empty() {
@@ -96,5 +107,45 @@ impl App {
                 escribir(ui, pos2(r.right(), r.center().y), Align2::RIGHT_CENTER, &cifra_de_programa(i, x), negrita(13.5), k.tinta, 85.0);
             }
         });
+    }
+
+    /// Lo del disco más lo último de la memoria, que todavía no se ha escrito. Se vuelve a leer cada minuto.
+    fn guardadas(&mut self, ctx: &Context, s: u64) -> Arc<Vec<Arc<Punto>>> {
+        if self.h.largo.as_ref().is_none_or(|l| l.0 != s || l.1.elapsed() > Duration::from_secs(60)) {
+            let antes = self.h.largo.take().filter(|l| l.0 == s).map(|l| l.2).unwrap_or_default();
+            self.h.largo = Some((s, Instant::now(), antes));
+            let ultimos = self.ultimos(3600);
+            self.en_segundo_plano(ctx, move || {
+                let mut v = crate::historial::leer(s);
+                let hasta = v.last().map(|p| p.hora + Duration::from_secs(60));
+                v.extend(ultimos.into_iter().filter(|p| hasta.is_none_or(|h| p.hora > h)));
+                Respuesta::Historial(s, Arc::new(v))
+            });
+        }
+        self.h.largo.as_ref().unwrap().2.clone()
+    }
+
+    fn guardar_historial(&mut self, ui: &mut Ui) {
+        let k = colores(ui.ctx());
+        if self.h.ocupa.is_none_or(|o| o.0.elapsed() > Duration::from_secs(20)) {
+            self.h.ocupa = Some((Instant::now(), crate::historial::ocupa()));
+        }
+        let (si, ocupa) = (self.aj.historial, self.h.ocupa.map_or(0, |o| o.1));
+        if interruptor(ui, si, true, tr("Guardar 30 días")).on_hover_text(tr("Apunta en este PC, y en ningún otro sitio, qué programas gastaban más en cada minuto. Solo mientras Sereno está abierto o junto al reloj.")).clicked() {
+            self.aj.historial = !si;
+            self.m.guardar.store(!si, Relaxed);
+            self.h.ocupa = None;
+            if let Err(e) = self.aj.guardar() {
+                self.avisar(e, true, None);
+            }
+            crate::bandeja::repasar();
+        }
+        ui.label(RichText::new(tr("Guardar 30 días")).small());
+        if ocupa > 0 {
+            if ui.button(RichText::new(tr("Borrar")).small()).on_hover_text(tr("Borra del disco todo el historial guardado")).clicked() {
+                self.dialogo = Some(Dialogo::Seguro { titulo: tr("¿Borrar el historial?").into(), texto: tr("Se borra lo que hay guardado en este PC. No se puede recuperar.").into(), boton: tr("Borrar").into(), orden: Orden::BorrarHistorial });
+            }
+            ui.label(RichText::new(trf("Ocupa {}", &[&gigas(ocupa as f64)])).small().color(k.tenue));
+        }
     }
 }

@@ -35,7 +35,7 @@ pub struct Uso {
     pub gpu: f32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Proceso {
     pub pid: u32,
     pub padre: u32,
@@ -48,8 +48,9 @@ pub struct Proceso {
     pub reservada: u64,
     pub hilos: u32,
     pub identificadores: u32,
-
     pub congelado: bool,
+    /// Lleva rato pidiendo memoria sin devolverla.
+    pub crece: bool,
     pub servicios: Vec<(String, String)>,
     /// Lo que ejecuta, si es un programa que ejecuta cosas de otros.
     pub guion: Option<String>,
@@ -111,6 +112,12 @@ pub struct Punto {
     pub destacan: Vec<(Arc<str>, Arc<str>, [f32; 5])>,
 }
 
+impl Default for Punto {
+    fn default() -> Self {
+        Punto { hora: SystemTime::UNIX_EPOCH, v: [0.0; 5], nucleos: [].into(), discos: [].into(), tarjetas: [].into(), graficas: [].into(), destacan: vec![] }
+    }
+}
+
 const UNA_HORA: Duration = Duration::from_secs(3600);
 
 pub struct Muestreo {
@@ -121,13 +128,15 @@ pub struct Muestreo {
     /// Milisegundos entre fotos. Cero, en pausa.
     pub ritmo: AtomicU32,
     pub oculta: AtomicBool,
+    /// Si se va apuntando en disco un resumen de cada minuto.
+    pub guardar: AtomicBool,
     ya: SyncSender<()>,
 }
 
 impl Muestreo {
-    pub fn arrancar(ritmo: u32, avisar: impl Fn() + Send + Clone + 'static) -> Arc<Muestreo> {
+    pub fn arrancar(ritmo: u32, guardar: bool, avisar: impl Fn() + Send + Clone + 'static) -> Arc<Muestreo> {
         let (ya, despierta) = sync_channel(1);
-        let m = Arc::new(Muestreo { foto: Default::default(), historia: Default::default(), fijo: Fijo::leer(), fichas: Fichas::nuevas(avisar.clone()), ritmo: ritmo.into(), oculta: false.into(), ya });
+        let m = Arc::new(Muestreo { foto: Default::default(), historia: Default::default(), fijo: Fijo::leer(), fichas: Fichas::nuevas(avisar.clone()), ritmo: ritmo.into(), oculta: false.into(), guardar: guardar.into(), ya });
         let x = Arc::downgrade(&m);
         std::thread::Builder::new().name("muestreo".into()).spawn(move || correr(x, despierta, avisar)).unwrap();
         m
@@ -145,6 +154,11 @@ impl Muestreo {
 
 fn correr(m: std::sync::Weak<Muestreo>, despierta: Receiver<()>, avisar: impl Fn()) {
     let mut o = Ojo::nuevo();
+    let mut apunte = crate::historial::Apunte::nuevo();
+    // Lo de antes de abrir la ventana también cuenta.
+    if let Some(x) = m.upgrade().filter(|x| x.guardar.load(Relaxed)) {
+        *x.historia.lock().unwrap() = crate::historial::leer(3600).into();
+    }
     loop {
         let Some(x) = m.upgrade() else { return };
         let t = Instant::now();
@@ -152,6 +166,7 @@ fn correr(m: std::sync::Weak<Muestreo>, despierta: Receiver<()>, avisar: impl Fn
         f.coste = t.elapsed();
         if f.numero > 0 {
             let p = Arc::new(punto(&f));
+            if x.guardar.load(Relaxed) { apunte.anotar(&p) } else { apunte.soltar() }
             let mut h = x.historia.lock().unwrap();
             h.push_back(p);
             while h.front().is_some_and(|p| p.hora.elapsed().unwrap_or_default() > UNA_HORA) {
@@ -166,7 +181,7 @@ fn correr(m: std::sync::Weak<Muestreo>, despierta: Receiver<()>, avisar: impl Fn
         }
         // La primera foto solo sirve para tener con qué comparar: la segunda va enseguida. Escondida, sin prisa.
         let espera = match (o.numero, x.ritmo.load(Relaxed)) {
-            (1, _) => 250,
+            (1, _) => 120,
             (_, 0) => u64::MAX / 2,
             (_, r) if oculta => r.max(5000) as u64,
             (_, r) => r as u64,
@@ -176,11 +191,11 @@ fn correr(m: std::sync::Weak<Muestreo>, despierta: Receiver<()>, avisar: impl Fn
     }
 }
 
-fn punto(f: &Foto) -> Punto {
-    let como = |u: &Uso| [u.cpu, u.memoria as f32, u.disco as f32, u.red.unwrap_or(0.0) as f32, u.gpu];
+/// Los cuatro que más gastan de cada medida.
+pub fn destacados(usos: &[[f32; 5]]) -> Vec<usize> {
     let mut elegidos: Vec<usize> = vec![];
     for i in 0..5 {
-        let mut v: Vec<(usize, f32)> = f.grupos.iter().enumerate().map(|(n, g)| (n, como(&g.uso)[i])).filter(|x| x.1 > 0.05).collect();
+        let mut v: Vec<(usize, f32)> = usos.iter().enumerate().map(|(n, u)| (n, u[i])).filter(|x| x.1 > 0.05).collect();
         v.sort_by(|a, b| b.1.total_cmp(&a.1));
         for (n, _) in v.into_iter().take(4) {
             if !elegidos.contains(&n) {
@@ -188,6 +203,12 @@ fn punto(f: &Foto) -> Punto {
             }
         }
     }
+    elegidos
+}
+
+fn punto(f: &Foto) -> Punto {
+    let como = |u: &Uso| [u.cpu, u.memoria as f32, u.disco as f32, u.red.unwrap_or(0.0) as f32, u.gpu];
+    let elegidos = destacados(&f.grupos.iter().map(|g| como(&g.uso)).collect::<Vec<_>>());
     let disco = f.discos.iter().map(|d| d.activo).fold(0.0, f32::max);
     let red = f.tarjetas.iter().map(|t| t.baja + t.sube).sum::<f64>() as f32;
     let gpu = f.graficas.iter().map(|g| g.uso).fold(0.0, f32::max);
@@ -208,6 +229,19 @@ struct Conocido {
     se_deja: bool,
     guion: Option<String>,
     antes: Option<(u64, u64, Option<u64>)>,
+    /// Memoria reservada, una vez por minuto durante la última media hora.
+    memorias: (Option<Instant>, VecDeque<u64>),
+    crece: bool,
+}
+
+/// Media hora subiendo sin parar, y bastante. No prueba que sea un fallo: también puede estar trabajando.
+fn no_para_de_crecer(v: &VecDeque<u64>) -> bool {
+    if v.len() < 30 {
+        return false;
+    }
+    let trozo = v.len() / 6;
+    let medias: Vec<u64> = (0..6).map(|i| v.range(i * trozo..(i + 1) * trozo).sum::<u64>() / trozo as u64).collect();
+    medias.windows(2).all(|m| m[1] > m[0] + m[0] / 50) && medias[5] > medias[0] + (300 << 20) && medias[5] > medias[0] / 2 * 3
 }
 
 struct Ojo {
@@ -220,13 +254,16 @@ struct Ojo {
     servicios: (HashMap<u32, Vec<(String, String)>>, Instant),
     discos: Discos,
     red: Red,
-    contadores: Contadores,
+    /// Windows tarda medio segundo en prepararlos: mientras, se enseña lo demás.
+    contadores: Result<Contadores, Receiver<Contadores>>,
     base: f32,
 }
 
 impl Ojo {
     fn nuevo() -> Ojo {
-        Ojo { numero: 0, bloque: vec![], rutas: Rutas::nuevas(), conocidos: HashMap::new(), nucleos: vec![], antes: Instant::now(), servicios: (nt::servicios_por_pid(), Instant::now()), discos: Discos::nuevos(), red: Red::nueva(), contadores: Contadores::nuevos(), base: Fijo::leer().base_mhz as f32 }
+        let (listo, contadores) = sync_channel(1);
+        std::thread::spawn(move || _ = listo.send(Contadores::nuevos()));
+        Ojo { numero: 0, bloque: vec![], rutas: Rutas::nuevas(), conocidos: HashMap::new(), nucleos: vec![], antes: Instant::now(), servicios: (nt::servicios_por_pid(), Instant::now()), discos: Discos::nuevos(), red: Red::nueva(), contadores: Err(contadores), base: Fijo::leer().base_mhz as f32 }
     }
 
     fn mirar(&mut self, fichas: &Fichas) -> Foto {
@@ -242,7 +279,12 @@ impl Ojo {
         let cpu = por_nucleo.iter().sum::<f32>() / por_nucleo.len().max(1) as f32;
         let hilos = nucleos.len().max(1) as f64;
         self.nucleos = nucleos;
-        let contadores = self.contadores.leer();
+        if let Err(r) = &self.contadores
+            && let Ok(c) = r.try_recv()
+        {
+            self.contadores = Ok(c);
+        }
+        let contadores = self.contadores.as_mut().map_or_else(|_| Lectura { velocidad: 100.0, ..Default::default() }, |c| c.leer());
 
         if self.servicios.1.elapsed() > Duration::from_secs(10) {
             self.servicios = (nt::servicios_por_pid(), Instant::now());
@@ -275,13 +317,21 @@ impl Ojo {
             // Las de la Tienda guardan el nombre y el icono aparte.
             let m = ruta.to_lowercase();
             let app = if m.contains("\\windowsapps\\") || m.contains("\\systemapps\\") { aplicacion(c.pid) } else { None };
-            Conocido { ficha: app.map_or_else(|| ruta.clone(), |a| format!("app:{a}")), ruta, se_deja: true, guion: if prestado(&c.nombre) { nt::orden(c.pid).and_then(|o| guion(&o)) } else { None }, antes: None }
+            Conocido { ficha: app.map_or_else(|| ruta.clone(), |a| format!("app:{a}")), ruta, se_deja: true, guion: if prestado(&c.nombre) { nt::orden(c.pid).and_then(|o| guion(&o)) } else { None }, antes: None, memorias: Default::default(), crece: false }
         });
         let red = if k.se_deja { Mango::proceso(c.pid, PROCESS_QUERY_LIMITED_INFORMATION).and_then(|h| nt::red(&h)) } else { None };
         k.se_deja &= red.is_some();
         let es = c.leido + c.escrito;
         let (a_cpu, a_es, a_red) = k.antes.unwrap_or(if self.numero == 0 { (c.cpu, es, red) } else { (0, 0, Some(0)) });
         k.antes = Some((c.cpu, es, red));
+        if k.memorias.0.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
+            k.memorias.0 = Some(Instant::now());
+            k.memorias.1.push_back(c.reservada);
+            if k.memorias.1.len() > 30 {
+                k.memorias.1.pop_front();
+            }
+            k.crece = no_para_de_crecer(&k.memorias.1);
+        }
         let uso = Uso {
             cpu: (c.cpu.saturating_sub(a_cpu) as f64 / 1e5 / segundos / hilos).min(100.0) as f32,
             memoria: c.memoria,
@@ -290,7 +340,7 @@ impl Ojo {
             gpu: gpu.get(&c.pid).copied().unwrap_or(0.0),
         };
         let servicios = self.servicios.0.get(&c.pid).cloned().unwrap_or_default();
-        Proceso { pid: c.pid, padre: c.padre, creado: c.creado, nombre: c.nombre, ruta: k.ruta.clone(), ficha: k.ficha.clone(), uso, reservada: c.reservada, hilos: c.hilos, identificadores: c.identificadores, congelado: c.suspendido, servicios, guion: k.guion.clone() }
+        Proceso { pid: c.pid, padre: c.padre, creado: c.creado, nombre: c.nombre, ruta: k.ruta.clone(), ficha: k.ficha.clone(), uso, reservada: c.reservada, hilos: c.hilos, identificadores: c.identificadores, congelado: c.suspendido, crece: k.crece, servicios, guion: k.guion.clone() }
     }
 }
 
@@ -393,10 +443,22 @@ fn ventanas() -> Vec<(u32, Ventana)> {
 mod pruebas {
     use super::*;
 
+    #[test]
+    fn memoria_que_no_para() {
+        const MB: u64 = 1 << 20;
+        let v = |f: &dyn Fn(u64) -> u64| (0..30).map(f).collect::<VecDeque<_>>();
+        assert!(no_para_de_crecer(&v(&|i| (200 + i * 20) * MB)));
+        assert!(!no_para_de_crecer(&v(&|_| 900 * MB)), "quieta");
+        assert!(!no_para_de_crecer(&v(&|i| if i < 5 { 100 * MB } else { 900 * MB })), "un salto y ya");
+        assert!(!no_para_de_crecer(&v(&|i| (200 + i % 10 * 90) * MB)), "sube y baja");
+        assert!(!no_para_de_crecer(&v(&|i| (10 + i) * MB)), "poca cosa");
+        assert!(!no_para_de_crecer(&(0..10).map(|i| i * 500 * MB).collect()), "aún es pronto");
+    }
+
     /// Gasta un hilo entero durante un rato y mira si sale en la foto.
     #[test]
     fn se_ve_lo_que_gasta() {
-        let m = Muestreo::arrancar(300, || {});
+        let m = Muestreo::arrancar(300, false, || {});
         let fin = Instant::now() + Duration::from_secs(3);
         let t = std::thread::spawn(move || while Instant::now() < fin { std::hint::spin_loop() });
         std::thread::sleep(Duration::from_millis(1700));

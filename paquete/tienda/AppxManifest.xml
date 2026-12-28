@@ -31,9 +31,12 @@
     <Application Id="Sereno" Executable="Sereno.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="{TITULO}" Description="Administrador de tareas que explica qué hace cada programa y qué frena el PC" BackgroundColor="transparent" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" />
       <Extensions>
-        <!-- Apagado hasta que se marque «Que Ctrl + Mayús + Esc abra este programa». El identificador es el de src/tienda.rs. -->
+        <!-- Apagados hasta que se enciendan en Ajustes. Los identificadores son los de src/tienda.rs. -->
         <desktop:Extension Category="windows.startupTask" Executable="Sereno.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="Sereno" Enabled="false" DisplayName="Sereno (Ctrl + Mayús + Esc)" />
+        </desktop:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="Sereno.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SerenoReloj" Enabled="false" DisplayName="Sereno (junto al reloj)" />
         </desktop:Extension>
       </Extensions>
     </Application>

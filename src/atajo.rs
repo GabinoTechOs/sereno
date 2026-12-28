@@ -23,8 +23,30 @@ const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const CLASE: &str = "AdminTareas.Atajo";
 const PULSADO: u32 = WM_APP + 1;
 
-fn linea() -> String {
-    format!("\"{}\" --atajo", std::env::current_exe().unwrap_or_default().display())
+fn linea(con: &str) -> String {
+    format!("\"{}\" {con}", std::env::current_exe().unwrap_or_default().display())
+}
+
+/// Pone o quita algo del arranque del usuario.
+pub fn arranque(nombre: &str, con: Option<&str>) -> Result<(), String> {
+    match con {
+        Some(c) => {
+            let v = ancha(&linea(c));
+            match unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(nombre).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) } {
+                0 => Ok(()),
+                _ => Err(tr("Windows no ha dejado guardarlo.").into()),
+            }
+        }
+        None => match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(nombre).as_ptr()) } {
+            0 | ERROR_FILE_NOT_FOUND => Ok(()),
+            _ => Err(tr("Windows no ha dejado quitarlo.").into()),
+        },
+    }
+}
+
+/// Si lo que hay en el arranque abre esta copia y no otra.
+pub fn es_mio(nombre: &str, con: &str) -> bool {
+    registro_texto(HKEY_CURRENT_USER, RUN, nombre).is_some_and(|t| t.eq_ignore_ascii_case(&linea(con)))
 }
 
 fn escuchando() -> HWND {
@@ -33,7 +55,7 @@ fn escuchando() -> HWND {
 
 pub fn puesto() -> bool {
     if tienda::es() {
-        return tienda::puesto();
+        return tienda::puesto(tienda::ATAJO);
     }
     registro_texto(HKEY_CURRENT_USER, RUN, NOMBRE).is_some_and(|t| t.ends_with("--atajo"))
 }
@@ -44,15 +66,7 @@ pub fn funciona() -> bool {
 }
 
 pub fn poner() -> Result<(), String> {
-    if tienda::es() {
-        tienda::poner(true)?;
-    } else {
-        let v = ancha(&linea());
-        let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr(), REG_SZ, v.as_ptr().cast(), v.len() as u32 * 2) };
-        if r != 0 {
-            return Err(tr("Windows no ha dejado guardarlo.").into());
-        }
-    }
+    if tienda::es() { tienda::poner(tienda::ATAJO, true)? } else { arranque(NOMBRE, Some("--atajo"))? }
     if escuchando().is_null() {
         std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("--atajo").spawn().map_err(|e| e.to_string())?;
     }
@@ -60,14 +74,7 @@ pub fn poner() -> Result<(), String> {
 }
 
 pub fn quitar() -> Result<(), String> {
-    let r = if tienda::es() {
-        tienda::poner(false)
-    } else {
-        match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, ancha(RUN).as_ptr(), ancha(NOMBRE).as_ptr()) } {
-            0 | ERROR_FILE_NOT_FOUND => Ok(()),
-            _ => Err(tr("Windows no ha dejado quitarlo.").into()),
-        }
-    };
+    let r = if tienda::es() { tienda::poner(tienda::ATAJO, false) } else { arranque(NOMBRE, None) };
     let v = escuchando();
     if !v.is_null() {
         unsafe { PostMessageW(v, WM_CLOSE, 0, 0) };
@@ -77,10 +84,10 @@ pub fn quitar() -> Result<(), String> {
 
 /// Al desinstalar: si la combinación abre otra copia, no se toca.
 pub fn quitar_el_mio() -> Result<(), String> {
-    if registro_texto(HKEY_CURRENT_USER, RUN, NOMBRE).is_some_and(|t| t.eq_ignore_ascii_case(&linea())) { quitar() } else { Ok(()) }
+    if es_mio(NOMBRE, "--atajo") { quitar() } else { Ok(()) }
 }
 
-/// Pide que se cierren la ventana y el que escucha de la copia que hay en `ruta`, y espera a que lo hagan.
+/// Pide que se cierren la ventana, el que escucha y el icono de la copia que hay en `ruta`, y espera a que lo hagan.
 pub fn cerrar(ruta: &str) {
     let ruta = ruta.to_lowercase();
     let rutas = crate::sistema::nt::Rutas::nuevas();
@@ -91,7 +98,7 @@ pub fn cerrar(ruta: &str) {
             unsafe { GetWindowThreadProcessId(*v, &mut pid) };
             pid != 0 && rutas.de(pid).is_some_and(|r| r.to_lowercase() == ruta)
         };
-        [escuchando(), ventana].into_iter().filter(|v| !v.is_null()).filter(de_ahi).collect::<Vec<_>>()
+        [escuchando(), ventana, crate::bandeja::ventana()].into_iter().filter(|v| !v.is_null()).filter(de_ahi).collect::<Vec<_>>()
     };
     for _ in 0..50 {
         let v = suyas();
@@ -199,7 +206,7 @@ pub fn escuchar(tecla: Option<u32>) {
 }
 
 /// Si la ventana ya existe la pone delante; si no, abre el programa.
-fn abrir_o_traer() {
+pub fn abrir_o_traer() {
     if !traer() {
         let _ = std::process::Command::new(std::env::current_exe().unwrap_or_default()).arg("--delante").spawn();
     }

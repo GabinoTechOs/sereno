@@ -53,7 +53,8 @@ impl App {
     pub fn rendimiento(&mut self, ui: &mut Ui) {
         let k = colores(ui.ctx());
         let f = self.foto.clone();
-        let minuto = self.ultimos(62);
+        let minuto = self.ultimos(64);
+        let suave = self.suave(ui.ctx());
         // Nombre, segunda línea, valores y techo de cada aparato.
         let mut v = vec![
             (Que::Procesador, tr("Procesador").to_string(), format!("{} · {} GHz", tanto(f.cpu), coma(format!("{:.2}", f.mhz / 1000.0))), 0, sacar(&minuto, |p| Some(p.v[0])), 100.0),
@@ -84,7 +85,7 @@ impl App {
                     ui.painter().rect(r, 10.0, if aqui { k.hoja } else if resp.hovered() { k.realce } else { k.fondo }, Stroke::new(if aqui { 2.0 } else { 0.0 }, k.medidas[c]), StrokeKind::Inside);
                     let g = Rect::from_min_size(r.min + vec2(10.0, 11.0), vec2(58.0, 36.0));
                     ui.painter().rect(g, 4.0, k.hoja, Stroke::new(1.0, k.linea), StrokeKind::Outside);
-                    mini(ui, g, s, k.medidas[c], m);
+                    mini(ui, g, s, k.medidas[c], m, suave);
                     escribir(ui, pos2(g.right() + 12.0, r.top() + 20.0), Align2::LEFT_CENTER, &t, negrita(14.0), k.tinta, 140.0);
                     escribir(ui, pos2(g.right() + 12.0, r.top() + 39.0), Align2::LEFT_CENTER, &x, FontId::proportional(12.5), k.tenue, 138.0);
                     if resp.clicked() {
@@ -110,6 +111,8 @@ impl App {
         let fijo = self.m.fijo.clone();
         let tramo = TRAMOS[self.r.tramo].1;
         let h = self.ultimos(tramo as u64 + 5);
+        // En una hora entera no se nota.
+        let suave = self.suave(ui.ctx()).filter(|_| tramo <= 300.0);
         let (nombre, detalle) = match self.r.que {
             Que::Procesador => (tr("Procesador").into(), fijo.cpu.clone()),
             Que::Memoria => (tr("Memoria").into(), fijo.ram.clone()),
@@ -119,7 +122,7 @@ impl App {
         };
         let botones = |ui: &mut Ui, elegido: &mut usize| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            for (i, t) in TRAMOS.iter().enumerate() {
+            for (i, t) in TRAMOS.iter().take(4).enumerate() {
                 if ui.add(Button::new(tr(t.0)).selected(*elegido == i)).clicked() {
                     *elegido = i;
                 }
@@ -161,7 +164,7 @@ impl App {
                         for i in 0..n {
                             let (r, _) = ui.allocate_exact_size(vec2(an, 58.0), Sense::hover());
                             ui.painter().rect(r, 5.0, k.hoja, Stroke::new(1.0, k.linea), StrokeKind::Inside);
-                            mini(ui, Rect::from_min_max(r.min + vec2(2.0, 22.0), r.max - vec2(2.0, 2.0)), sacar(&h, |p| p.nucleos.get(i).copied()), k.medidas[0], 100.0);
+                            mini(ui, Rect::from_min_max(r.min + vec2(2.0, 22.0), r.max - vec2(2.0, 2.0)), sacar(&h, |p| p.nucleos.get(i).copied()), k.medidas[0], 100.0, suave);
                             escribir(ui, r.left_top() + vec2(7.0, 5.0), Align2::LEFT_TOP, &trf("Hilo {}", &[&(i + 1)]), FontId::proportional(11.5), k.tenue, 60.0);
                             escribir(ui, r.right_top() + vec2(-7.0, 5.0), Align2::RIGHT_TOP, &tanto(f.nucleos[i]), negrita(11.5), k.tinta, 60.0);
                             if i % columnas == columnas - 1 {
@@ -170,7 +173,7 @@ impl App {
                         }
                     });
                 } else {
-                    grande(ui, alto, &[uno(tr("Uso"), 0, sacar(&h, |p| Some(p.v[0])))], tramo, 100.0, &porciento);
+                    grande(ui, alto, &[uno(tr("Uso"), 0, sacar(&h, |p| Some(p.v[0])))], tramo, 100.0, suave, &porciento);
                 }
                 ui.add_space(10.0);
                 let encendido = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() } / 1000;
@@ -188,7 +191,7 @@ impl App {
             }
             Que::Memoria => {
                 let t = f.memoria.total as f32;
-                grande(ui, alto - 30.0, &[uno(tr("En uso"), 1, sacar(&h, |p| Some(p.v[1] / 100.0 * t)))], tramo, t, &bytes);
+                grande(ui, alto - 30.0, &[uno(tr("En uso"), 1, sacar(&h, |p| Some(p.v[1] / 100.0 * t)))], tramo, t, suave, &bytes);
                 ui.add_space(12.0);
                 let m = &f.memoria;
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
@@ -203,11 +206,11 @@ impl App {
             Que::Disco(i) => {
                 let d = &f.discos[i];
                 ui.label(RichText::new(tr("Tiempo trabajando")).small().color(k.tenue));
-                grande(ui, 170.0, &[uno(tr("Trabajando"), 2, sacar(&h, |p| p.discos.get(i).map(|x| x[0])))], tramo, 100.0, &porciento);
+                grande(ui, 170.0, &[uno(tr("Trabajando"), 2, sacar(&h, |p| p.discos.get(i).map(|x| x[0])))], tramo, 100.0, suave, &porciento);
                 let s = [uno(tr("Lee"), 2, sacar(&h, |p| p.discos.get(i).map(|x| x[1]))), uno(tr("Escribe"), 0, sacar(&h, |p| p.discos.get(i).map(|x| x[2])))];
                 ui.add_space(8.0);
                 leyenda(ui, &s);
-                grande(ui, 150.0, &s, tramo, maximo(&s, 1048576.0), &velocidad);
+                grande(ui, 150.0, &s, tramo, maximo(&s, 1048576.0), suave, &velocidad);
                 ui.add_space(10.0);
                 datos(ui, &[(tr("Trabajando"), tanto(d.activo)), (tr("Lee"), por_segundo(d.lee)), (tr("Escribe"), por_segundo(d.escribe)), (tr("Tamaño"), gigas(d.tamano as f64)), (tr("Temperatura"), d.grados.map_or(tr("No la da").into(), |g| format!("{g:.0} °C")))]);
                 for l in d.letras.split_whitespace() {
@@ -225,17 +228,17 @@ impl App {
                 let t = &f.tarjetas[i];
                 let s = [uno(tr("Baja"), 3, sacar(&h, |p| p.tarjetas.get(i).map(|x| x[0]))), uno(tr("Sube"), 0, sacar(&h, |p| p.tarjetas.get(i).map(|x| x[1])))];
                 leyenda(ui, &s);
-                grande(ui, alto, &s, tramo, maximo(&s, 125_000.0), &red);
+                grande(ui, alto, &s, tramo, maximo(&s, 125_000.0), suave, &red);
                 ui.add_space(10.0);
                 datos(ui, &[(tr("Baja"), bits(t.baja)), (tr("Sube"), bits(t.sube)), (tr("Velocidad de la conexión"), bits(t.velocidad as f64 / 8.0))]);
             }
             Que::Grafica(i) => {
                 let g = &f.graficas[i];
                 ui.label(RichText::new(tr("Uso")).small().color(k.tenue));
-                grande(ui, 170.0, &[uno(tr("Uso"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[0])))], tramo, 100.0, &porciento);
+                grande(ui, 170.0, &[uno(tr("Uso"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[0])))], tramo, 100.0, suave, &porciento);
                 ui.add_space(8.0);
                 ui.label(RichText::new(tr("Memoria propia")).small().color(k.tenue));
-                grande(ui, 140.0, &[uno(tr("Memoria"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[1])))], tramo, (g.memoria_total as f32).max(1.0), &bytes);
+                grande(ui, 140.0, &[uno(tr("Memoria"), 4, sacar(&h, |p| p.graficas.get(i).map(|x| x[1])))], tramo, (g.memoria_total as f32).max(1.0), suave, &bytes);
                 ui.add_space(10.0);
                 let mut v = vec![(tr("Uso"), tanto(g.uso)), (tr("Memoria propia"), trf("{} de {}", &[&gigas(g.memoria as f64), &gigas(g.memoria_total as f64)])), (tr("Temperatura"), g.grados.map_or(tr("No la da").into(), |x| format!("{x:.0} °C")))];
                 let mut m = g.motores.clone();

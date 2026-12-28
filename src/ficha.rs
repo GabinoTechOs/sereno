@@ -127,11 +127,19 @@ fn leer(clave: &str) -> Ficha {
                 f.nombre = n.to_string().unwrap_or_default();
                 windows::Win32::System::Com::CoTaskMemFree(Some(n.0.cast()));
             }
-            if let Ok(i) = x.cast::<IShellItemImageFactory>()
-                && let Ok(b) = i.GetImage(SIZE { cx: LADO as i32, cy: LADO as i32 }, SIIGBF_ICONONLY)
-            {
-                f.icono = puntos(b.0);
-                DeleteObject(b.0);
+            if let Ok(i) = x.cast::<IShellItemImageFactory>() {
+                // Windows contesta a veces que todavía no lo tiene: se le vuelve a pedir.
+                let imagen = (0..10).find_map(|vez| match i.GetImage(SIZE { cx: LADO as i32, cy: LADO as i32 }, SIIGBF_ICONONLY) {
+                    Err(e) if e.code().0 as u32 == 0x8000_000A && vez < 9 => {
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                        None
+                    }
+                    r => Some(r),
+                });
+                if let Some(Ok(b)) = imagen {
+                    f.icono = puntos(b.0);
+                    DeleteObject(b.0);
+                }
             }
         }
     }

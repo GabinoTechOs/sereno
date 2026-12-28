@@ -130,13 +130,17 @@ pub fn vive(q: Quien) -> bool {
     Mango::proceso(q.0, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE).is_some_and(|h| nacio(&h) == Some(q.1) && unsafe { WaitForSingleObject(h.0, 0) } == WAIT_TIMEOUT)
 }
 
+fn no_vital(q: Quien) -> Result<(), Fallo> {
+    let ruta = crate::sistema::nt::Rutas::nuevas().de(q.0).unwrap_or_default();
+    match riesgo(q.0, ruta.rsplit('\\').next().unwrap_or(""), &ruta) {
+        Riesgo::Vital(t) => Err(Fallo::Otro(t.into())),
+        _ => Ok(()),
+    }
+}
+
 /// Cierre a la fuerza: lo que no esté guardado se pierde. Lo vital se rechaza aquí también, venga de donde venga la orden.
 pub fn finalizar(q: Quien) -> Result<(), Fallo> {
-    let ruta = crate::sistema::nt::Rutas::nuevas().de(q.0).unwrap_or_default();
-    let nombre = ruta.rsplit('\\').next().unwrap_or("");
-    if let Riesgo::Vital(t) = riesgo(q.0, nombre, &ruta) {
-        return Err(Fallo::Otro(t.into()));
-    }
+    no_vital(q)?;
     let h = abrir(q, PROCESS_TERMINATE | PROCESS_SYNCHRONIZE)?;
     unsafe {
         if TerminateProcess(h.0, 1) == 0 {
@@ -259,6 +263,25 @@ pub fn calmar(q: Quien, si: bool) -> Result<(), Fallo> {
     Ok(())
 }
 
+/// Prioridades que se ofrecen, de menos a más. «Tiempo real» no está: puede dejar el equipo sin ratón ni teclado.
+pub const PRIORIDADES: [(u32, &str); 5] = [(IDLE_PRIORITY_CLASS, "Mínima"), (BELOW_NORMAL_PRIORITY_CLASS, "Reducida"), (NORMAL_PRIORITY_CLASS, "Normal"), (ABOVE_NORMAL_PRIORITY_CLASS, "Alta"), (HIGH_PRIORITY_CLASS, "Muy alta")];
+
+pub fn priorizar(q: Quien, cual: u32) -> Result<(), Fallo> {
+    if !PRIORIDADES.iter().any(|p| p.0 == cual) {
+        return Err(Fallo::Otro("Prioridad desconocida".into()));
+    }
+    no_vital(q)?;
+    let h = abrir(q, PROCESS_SET_INFORMATION)?;
+    if unsafe { SetPriorityClass(h.0, cual) } == 0 { Err(Fallo::ultimo()) } else { Ok(()) }
+}
+
+/// En qué núcleos puede trabajar, un bit por cada uno.
+pub fn repartir(q: Quien, nucleos: u64) -> Result<(), Fallo> {
+    no_vital(q)?;
+    let h = abrir(q, PROCESS_SET_INFORMATION)?;
+    if nucleos == 0 || unsafe { SetProcessAffinityMask(h.0, nucleos as usize) } == 0 { Err(Fallo::ultimo()) } else { Ok(()) }
+}
+
 pub fn tranquilo(pid: u32) -> bool {
     Mango::proceso(pid, PROCESS_QUERY_LIMITED_INFORMATION).is_some_and(|h| unsafe { GetPriorityClass(h.0) } == IDLE_PRIORITY_CLASS)
 }
@@ -325,11 +348,18 @@ pub fn con_permiso(args: &[&str]) -> Result<(), Fallo> {
     }
 }
 
+fn un_quien(x: &str) -> Option<Quien> {
+    let (p, c) = x.split_once(':')?;
+    Some((p.parse().ok()?, c.parse().ok()?))
+}
+
 /// El otro lado: lo que hace la copia con permiso. Solo entiende estas órdenes y vuelve a comprobarlo todo.
 pub fn atender(args: &[String]) -> u32 {
     let a: Vec<&str> = args.iter().map(|x| x.as_str()).collect();
     let r = match a[..] {
-        ["finalizar", ref v @ ..] => v.iter().map(|x| x.split_once(':').and_then(|(p, c)| Some((p.parse().ok()?, c.parse().ok()?)))).collect::<Option<Vec<Quien>>>().ok_or(Fallo::YaNoEsta).and_then(|v| finalizar_todos(&v)),
+        ["finalizar", ref v @ ..] => v.iter().map(|x| un_quien(x)).collect::<Option<Vec<Quien>>>().ok_or(Fallo::YaNoEsta).and_then(|v| finalizar_todos(&v)),
+        ["priorizar", cual, q] => cual.parse().ok().zip(un_quien(q)).ok_or(Fallo::YaNoEsta).and_then(|(c, q)| priorizar(q, c)),
+        ["repartir", nucleos, q] => nucleos.parse().ok().zip(un_quien(q)).ok_or(Fallo::YaNoEsta).and_then(|(n, q)| repartir(q, n)),
         ["servicio", "iniciar", id] => crate::servicios::iniciar(id),
         ["servicio", "parar", id] => crate::servicios::parar(id),
         ["servicio", "reiniciar", id] => crate::servicios::reiniciar(id),
@@ -384,6 +414,13 @@ mod pruebas {
         assert!(tranquilo(q.0));
         calmar(q, false).unwrap();
         assert!(!tranquilo(q.0));
+        priorizar(q, BELOW_NORMAL_PRIORITY_CLASS).unwrap();
+        assert_eq!(crate::sistema::detalle::prioridad(q.0), Some(BELOW_NORMAL_PRIORITY_CLASS));
+        assert!(priorizar(q, REALTIME_PRIORITY_CLASS).is_err());
+        let todos = crate::sistema::detalle::nucleos(q.0).unwrap().1;
+        repartir(q, 1).unwrap();
+        assert_eq!(crate::sistema::detalle::nucleos(q.0), Some((1, todos)));
+        assert!(repartir(q, 0).is_err());
         assert_eq!(finalizar(q), Ok(()));
         assert!(!vive(q));
         h.wait().unwrap();

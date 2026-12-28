@@ -3,10 +3,12 @@
 mod acciones;
 mod ajustes;
 mod atajo;
+mod bandeja;
 mod diagnostico;
 mod ficha;
 mod formato;
 mod herramientas;
+mod historial;
 mod icono;
 mod idiomas;
 mod inicio;
@@ -31,10 +33,11 @@ fn main() {
         // La copia que se abre con permiso para hacer una sola cosa y cerrarse.
         ["--permiso", ..] if !tienda::es() => std::process::exit(acciones::atender(&args[1..]) as i32),
         ["--atajo"] => atajo::escuchar(None),
-        [] if tienda::al_encender() => atajo::escuchar(None),
+        ["--bandeja"] => bandeja::correr(),
+        [] if let Some(t) = tienda::al_encender() => if t == tienda::RELOJ { bandeja::correr() } else { atajo::escuchar(None) },
         // Estas tres las usa el instalador.
         ["--cerrar", ruta] => atajo::cerrar(ruta),
-        ["--quitar-atajo"] => _ = atajo::quitar_el_mio(),
+        ["--quitar-atajo"] => _ = (atajo::quitar_el_mio(), bandeja::quitar_el_mio()),
         ["--deshacer"] => std::process::exit(mejoras::deshacer().or_else(|e| if e == acciones::Fallo::SinPermiso { mejoras::deshacer_con_permiso() } else { Err(e) }).is_err() as i32),
         // Para probar el atajo con otra tecla, sin tocar la de verdad.
         ["--atajo", "--tecla", t] => atajo::escuchar(t.parse().ok()),
@@ -46,11 +49,12 @@ fn main() {
                 use ui::Pagina::*;
                 [Resumen, Programas, Rendimiento, Historial, Herramientas, Inicio, Servicios, Mejoras, Ajustes].into_iter().find(|q| format!("{q:?}").eq_ignore_ascii_case(p))
             });
+            let medir = x.iter().position(|a| *a == "--medir").and_then(|i| x.get(i + 1)).map(|a| a.to_string());
             // Con una ventana basta.
-            if pagina.is_none() && atajo::traer() {
+            if medir.is_none() && pagina.is_none() && atajo::traer() {
                 return;
             }
-            ui::abrir(delante, x.contains(&"--sin-foco"), pagina);
+            ui::abrir(delante, x.contains(&"--sin-foco"), pagina, medir);
         }
     }
 }

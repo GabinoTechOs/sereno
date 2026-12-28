@@ -52,7 +52,7 @@ impl App {
                 // Si no caben en una línea, la cifra baja debajo del nombre.
                 let junto = ancho > 172.0;
                 let izq = if junto { r.left() + 3.0 } else { r.left() + ancho * 0.55 };
-                mini(ui, Rect::from_min_max(pos2(izq, r.top() + 42.0), r.max - vec2(3.0, 4.0)), ultimos.iter().map(|p| (p.hora, p.v[i])).collect(), k.medidas[i], techo(i, &ultimos));
+                mini(ui, Rect::from_min_max(pos2(izq, r.top() + 42.0), r.max - vec2(3.0, 4.0)), ultimos.iter().map(|p| (p.hora, p.v[i])).collect(), k.medidas[i], techo(i, &ultimos), None);
                 ui.painter().circle_filled(pos2(r.left() + 14.0, r.top() + 18.0), 4.0, k.medidas[i]);
                 escribir(ui, pos2(r.left() + 24.0, r.top() + 18.0), Align2::LEFT_CENTER, tr(MEDIDAS[i]), FontId::proportional(13.0), k.tenue, if junto { ancho - 100.0 } else { ancho - 30.0 });
                 let (donde, lado) = if junto { (pos2(r.right() - 11.0, r.top() + 18.0), Align2::RIGHT_CENTER) } else { (pos2(r.left() + 10.0, r.top() + 46.0), Align2::LEFT_CENTER) };
